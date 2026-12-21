@@ -8,8 +8,9 @@ words='delve|deep dive|crucial|pivotal|robust|seamless|seamlessly|enhance|enhanc
 files=$(git ls-files 'README.md' 'CHANGELOG.md' 'docs/*.md' 'crates/*/src/*.rs' 'crates/*/src/**/*.rs' 'docs/plan/mockups/*.js' 'docs/plan/mockups/*.html' 2>/dev/null | grep -v -e '^docs/development/writing.md$' -e '^docs/archive/')
 [ -z "$files" ] && exit 0
 status=0
+# Rust's ensure! is code, not writing.
 # shellcheck disable=SC2086
-if grep -n -i -w -E "$words" $files | grep -v 'writing-ok'; then status=1; fi
+if grep -n -i -w -E "$words" $files | grep -v -E 'writing-ok|:use anyhow::' | grep -v -E ' ensure!\(' ; then status=1; fi
 # shellcheck disable=SC2086
 chars=$(printf '\342\200\224|\342\200\234|\342\200\235|\342\200\230|\342\200\231')
 # shellcheck disable=SC2086
