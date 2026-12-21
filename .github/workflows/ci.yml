@@ -14,6 +14,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  LINUX_PACKAGES: gcc g++ clang pkg-config libfontconfig-dev libwayland-dev libxkbcommon-x11-dev libx11-xcb-dev libssl-dev libzstd-dev libvulkan1 mesa-vulkan-drivers xvfb
 
 jobs:
   writing:
@@ -34,11 +35,44 @@ jobs:
         with:
           components: rustfmt, clippy
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y gcc g++ clang pkg-config libfontconfig-dev libwayland-dev libxkbcommon-x11-dev libx11-xcb-dev libssl-dev libzstd-dev libvulkan1 mesa-vulkan-drivers
+        run: sudo apt-get update && sudo apt-get install -y $LINUX_PACKAGES
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
-      - run: cargo build --release --locked
-      - run: ls -l target/release/catalogr*
+
+  # Starts the app on each system and keeps pictures of it, to look at before a release.
+  screens:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y $LINUX_PACKAGES
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked --features driver
+      - name: Take the pictures
         shell: bash
+        timeout-minutes: 3
+        env:
+          GPUI_KIT_DRIVER: stdin
+          GPUI_KIT_DRIVER_SIZE: 1080x700
+        run: |
+          mkdir -p screens
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1280x900x24" ./target/debug/catalogr < scripts/screens.txt
+          else
+            ./target/debug/catalogr < scripts/screens.txt
+          fi
+          ls -l screens
+          for name in case underneath table; do test -s "screens/$name.png"; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens-${{ matrix.os }}
+          path: screens
