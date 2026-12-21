@@ -10,6 +10,7 @@ authors.workspace = true
 [dependencies]
 anyhow.workspace = true
 catalogr-core.workspace = true
+catalogr-update.workspace = true
 dirs = "6"
 gpui-kit.workspace = true
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }

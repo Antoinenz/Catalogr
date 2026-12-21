@@ -15,12 +15,14 @@ use crate::edits::{Editing, Field, Target};
 use crate::parts::{Choice, TOOLBAR, button, column, ellipsis, heading, link, menu, named, primary, row, said, value_button};
 use crate::table::Line;
 use crate::theme::Theme;
+use crate::updates::Update;
 
 gpui_kit::actions!(
     catalogr,
     [
         Quit,
         About,
+        LookForUpdates,
         Find,
         OpenDrives,
         OpenCase,
@@ -76,6 +78,7 @@ pub struct Catalogr {
     pub editing: Option<Editing>,
     pub adding: Option<Adding>,
     pub notice: Option<Notice>,
+    pub update: Option<Update>,
     pub browse: FocusHandle,
     pub table_scroll: VirtualListScrollHandle,
     moving_window: bool,
@@ -111,6 +114,7 @@ impl Catalogr {
             editing: None,
             adding: None,
             notice: None,
+            update: None,
             browse,
             table_scroll: VirtualListScrollHandle::new(),
             moving_window: false,
@@ -286,7 +290,8 @@ impl Catalogr {
                 Choice::new("Import\u{2026}", |this, window, cx| this.choose_import(window, cx)),
                 Choice::new("Export everything\u{2026}", |this, window, cx| this.export(false, window, cx)),
                 Choice::new("Export a spreadsheet\u{2026}", |this, window, cx| this.export(true, window, cx)),
-                Choice::new("About Catalogr", |this, window, cx| this.about(window, cx)).apart(),
+                Choice::new("Look for updates", |this, _, cx| this.look_for_update(true, cx)).apart(),
+                Choice::new("About Catalogr", |this, window, cx| this.about(window, cx)),
             ],
             t,
             cx,
@@ -306,6 +311,7 @@ impl Catalogr {
             .child(column().id("places").min_h(px(0.)).overflow_y_scroll().children(places))
             .child(row().child(add))
             .child(div().flex_1())
+            .children(self.render_update(t, cx).map(|update| row().child(update)))
             .child(row().child(library))
     }
 
@@ -534,6 +540,7 @@ impl Render for Catalogr {
             .on_action(|_: &Next, window, cx| window.focus_next(cx))
             .on_action(|_: &Previous, window, cx| window.focus_prev(cx))
             .on_action(cx.listener(|this, _: &About, window, cx| this.about(window, cx)))
+            .on_action(cx.listener(|this, _: &LookForUpdates, _, cx| this.look_for_update(true, cx)))
             .child(self.sidebar(&t, cx))
             .child(
                 column()

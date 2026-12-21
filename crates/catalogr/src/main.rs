@@ -18,13 +18,14 @@ mod table;
 #[cfg(test)]
 mod tests;
 mod theme;
+mod updates;
 
 use std::path::PathBuf;
 
 use anyhow::{Context as _, Result, bail};
 use app::{
-    About, AddDrive, Cancel, Catalogr, Delete, Down, Export, ExportSpreadsheet, Find, Import, Left, Next, OpenCase, OpenDrives, Previous, Quit, Redo, Rename,
-    Right, Undo, Up,
+    About, AddDrive, Cancel, Catalogr, Delete, Down, Export, ExportSpreadsheet, Find, Import, Left, LookForUpdates, Next, OpenCase, OpenDrives, Previous, Quit,
+    Redo, Rename, Right, Undo, Up,
 };
 use catalogr_core::Library;
 use gpui_kit::prelude::*;
@@ -36,6 +37,7 @@ Usage: catalogr [options]
 
   --library <folder>  Open the library in this folder
   --import <file>     Import a library.json that Catalogr exported, then quit
+  --update            Install the latest version, then quit
   --version           Print the version
   --help              Print this help";
 
@@ -51,6 +53,14 @@ impl Options {
             Some(folder) => folder.clone(),
             None => dirs::data_dir().context("this system has no folder for app data")?.join("Catalogr"),
         };
+        // The copy that made way for this one after an update may still be closing.
+        let tries = if std::env::var_os(catalogr_update::AFTER_UPDATE).is_some() { 50 } else { 1 };
+        for _ in 1..tries {
+            if let Ok(library) = Library::open(&folder) {
+                return Ok(library);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
         Library::open(&folder)
     }
 }
@@ -76,6 +86,10 @@ fn main() {
         _ => {}
     }
     let run = || -> Result<Options> {
+        if std::env::args().nth(1).as_deref() == Some("--update") {
+            updates::update_now()?;
+            std::process::exit(0);
+        }
         let options = options(std::env::args().skip(1))?;
         if let Some(file) = &options.import {
             let imported = options.library()?.import(file)?;
@@ -143,7 +157,12 @@ fn open(library: Result<(catalogr_core::Contents, Library)>) {
             KeyBinding::new("enter", Rename, Some("Browse")),
         ]);
         cx.set_menus([
-            Menu::new("Catalogr").items([MenuItem::action("About Catalogr", About), MenuItem::separator(), MenuItem::action("Quit Catalogr", Quit)]),
+            Menu::new("Catalogr").items([
+                MenuItem::action("About Catalogr", About),
+                MenuItem::action("Look for updates", LookForUpdates),
+                MenuItem::separator(),
+                MenuItem::action("Quit Catalogr", Quit),
+            ]),
             Menu::new("File").items([
                 MenuItem::action("Add a drive", AddDrive),
                 MenuItem::separator(),
@@ -175,7 +194,11 @@ fn open(library: Result<(catalogr_core::Contents, Library)>) {
             ..Default::default()
         };
         match library {
-            Ok((contents, library)) => show(options, cx, |window, cx| Catalogr::new(library, contents, window, cx)),
+            Ok((contents, library)) => show(options, cx, |window, cx| {
+                let mut app = Catalogr::new(library, contents, window, cx);
+                app.watch_for_updates(cx);
+                app
+            }),
             Err(error) => show(options, cx, move |_, _| Stuck(format!("{error:#}."))),
         }
         cx.activate(true);
