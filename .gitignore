@@ -1,0 +1,9 @@
+/target
+/dist
+.DS_Store
+.env*
+CLAUDE.md
+.claude/
+.cursor/
+# Antoine's own drive list and photos
+/private/
