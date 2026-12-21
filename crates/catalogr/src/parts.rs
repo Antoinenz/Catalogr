@@ -1,7 +1,7 @@
 //! Small pieces shared by the screens.
 use gpui_kit::base::Button;
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Div, ElementId, FontWeight, Hsla, IntoElement, PathBuilder, Pixels, SharedString, Window, canvas, div, img, point, px};
+use gpui_kit::{App, Div, ElementId, FontWeight, Hsla, IntoElement, PathBuilder, Pixels, SharedString, Text, Window, canvas, div, img, point, px};
 
 use crate::library::{Drive, Kind};
 use crate::pictures::picture;
@@ -15,8 +15,14 @@ pub fn column() -> Div {
     div().flex().flex_col()
 }
 
+/// Text that a screen reader can find. GPUI leaves out plain strings because they have no ID.
+pub fn said(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Text {
+    Text::new(id.into(), text.into())
+}
+
 pub fn heading(text: impl Into<SharedString>) -> Div {
-    div().font_weight(FontWeight::SEMIBOLD).child(text.into())
+    let text = text.into();
+    div().font_weight(FontWeight::SEMIBOLD).child(said(text.clone(), text))
 }
 
 pub fn button(id: impl Into<ElementId>, label: &'static str, t: &Theme) -> Button {
@@ -110,7 +116,7 @@ fn shape(kind: Kind, height: f32, t: &Theme) -> impl IntoElement {
 }
 
 pub fn ellipsis(text: impl Into<SharedString>) -> Div {
-    div().min_w(px(0.)).whitespace_nowrap().text_ellipsis().overflow_hidden().child(text.into())
+    div().min_w(px(0.)).whitespace_nowrap().text_ellipsis().overflow_hidden().child(said("text", text))
 }
 
 pub fn line(t: &Theme) -> Div {

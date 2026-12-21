@@ -3,8 +3,8 @@ use gpui_kit::base::VirtualListScrollHandle;
 use gpui_kit::base::input::{Input, InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, Context, Entity, FocusHandle, Focusable, FontFeatures, KeyDownEvent, KeyUpEvent, MouseButton, ScrollStrategy, SharedString, Subscription,
-    Window, WindowAppearance, WindowControlArea, div, px,
+    AnyElement, Context, Entity, FocusHandle, Focusable, FontFeatures, KeyDownEvent, KeyUpEvent, MouseButton, Role, ScrollStrategy, SharedString, Subscription,
+    Toggled, Window, WindowAppearance, WindowControlArea, div, px,
 };
 
 use crate::library::{CASE, DRAWER, Drive, Kind, Slot};
@@ -268,6 +268,7 @@ impl Catalogr {
             .focus_visible(move |s| s.border_color(ring))
             .when(on, |el| el.bg(t.selection))
             .selected(on)
+            .aria_selected(on)
             .accessibility_label(format!("{name}, {count}"))
             .when_some(screen, |el, screen| el.on_click(cx.listener(move |this, _, window, cx| this.show(screen, window, cx))))
             .child(name)
@@ -311,6 +312,7 @@ impl Catalogr {
                         .line_height(px(18.))
                         .when(now == layer, |el| el.bg(t.selection))
                         .selected(now == layer)
+                        .aria_toggled(if now == layer { Toggled::True } else { Toggled::False })
                         .accessibility_label(label)
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.show_layer(layer, cx);
@@ -372,6 +374,8 @@ impl Render for Catalogr {
                 column().flex_1().min_w(px(0.)).child(self.toolbar(&t, window, cx)).child(
                     column()
                         .id("content")
+                        .role(Role::Group)
+                        .aria_label(if self.screen == Screen::Case { CASE } else { "Drives" })
                         .flex_1()
                         .min_h(px(0.))
                         .track_focus(&self.browse)

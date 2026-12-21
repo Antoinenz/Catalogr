@@ -105,3 +105,37 @@ fn search_keeps_only_matching_rows(cx: &mut TestAppContext) {
         assert_eq!(app.visible_layer(), Layer::Cards);
     });
 }
+
+/// Everything a screen reader is told about the window.
+fn spoken(cx: &mut TestAppContext, window: AnyWindowHandle) -> String {
+    gpui_kit::VisualTestContext::from_window(window, cx).simulate_accessibility_activation();
+    cx.run_until_parked();
+    with(cx, window, |window, _| window.debug_a11y_tree_json().unwrap())
+}
+
+#[gpui_kit::test]
+fn a_screen_reader_can_read_the_case_and_the_table(cx: &mut TestAppContext) {
+    let (window, app) = open(cx);
+    app.update(cx, |app, cx| app.select(app.present_in(Slot::new(true, 0, 0, 0)), cx));
+    with(cx, window, |window, cx| app.read(cx).browse.clone().focus(window, cx));
+    let case = spoken(cx, window);
+    for text in [
+        "Extreme PLUS 32 GB, Camera, right side, row 1, slot 1",
+        "Empty, right side, row 2, slot 1",
+        "Not in the case: EVO 128 GB (camera), Extreme 64 GB (the Pi)",
+        "Formatted in the camera.",
+    ] {
+        assert!(case.contains(&format!("\"{text}\"")), "missing: {text}");
+    }
+    assert!(!case.contains("\"active_descendant_focus\": null"), "the selected card is not announced");
+
+    app.update(cx, |app, cx| {
+        app.screen = Screen::Drives;
+        cx.notify();
+    });
+    let table = spoken(cx, window);
+    for text in ["Otis, Video projects", "SD cards", "Pi boot card", "128 GB"] {
+        assert!(table.contains(&format!("\"{text}\"")), "missing: {text}");
+    }
+    assert!(!table.contains("\"active_descendant_focus\": null"), "the selected row is not announced");
+}

@@ -6,7 +6,7 @@ use gpui_kit::{AnyElement, Context, FontWeight, SharedString, Window, div, px};
 
 use crate::app::{Catalogr, Field};
 use crate::library::{CASE, DRAWER, Kind};
-use crate::parts::{column, heading, line, link, portrait, row};
+use crate::parts::{column, heading, line, link, portrait, row, said};
 use crate::theme::Theme;
 
 impl Catalogr {
@@ -41,22 +41,20 @@ impl Catalogr {
                         .when(d.picture.is_none() && d.kind != Kind::Adapter, |el| el.child(row().child(link("add-picture", "Add a picture", t)))),
                 ),
             )
-            .child(column().gap(px(5.)).mb(px(16.)).children(facts.into_iter().map(|(label, value)| {
+            .child(column().gap(px(5.)).mb(px(16.)).children(facts.into_iter().enumerate().map(|(ix, (label, value))| {
                 let code = matches!(label, "Volume ID" | "Serial" | "Enclosure");
                 row()
                     .items_start()
                     .gap(px(10.))
-                    .child(div().w(px(76.)).flex_none().text_color(t.dim).child(label))
-                    .child(div().flex_1().min_w(px(0.)).when(code, |el| el.font_family(mono()).text_size(px(12.))).child(value))
+                    .child(div().w(px(76.)).flex_none().text_color(t.dim).child(said(("label", ix), label)))
+                    .child(div().flex_1().min_w(px(0.)).when(code, |el| el.font_family(mono()).text_size(px(12.))).child(said(("value", ix), value)))
             })))
             .when(!d.folders.is_empty(), |el| {
-                el.child(line(t)).child(
-                    column()
-                        .py(px(11.))
-                        .gap(px(3.))
-                        .child(heading(d.files).mb(px(3.)))
-                        .children(d.folders.iter().map(|(name, size)| row().justify_between().child(*name).child(div().text_color(t.dim).child(*size)))),
-                )
+                el.child(line(t)).child(column().py(px(11.)).gap(px(3.)).child(heading(d.files).mb(px(3.))).children(d.folders.iter().enumerate().map(
+                    |(ix, (name, size))| {
+                        row().justify_between().child(said(("folder", ix), *name)).child(div().text_color(t.dim).child(said(("folder size", ix), *size)))
+                    },
+                )))
             })
             .when(d.kind != Kind::Adapter, |el| {
                 let nothing = match (d.broken, d.checked) {
@@ -69,13 +67,13 @@ impl Catalogr {
                         .py(px(11.))
                         .gap(px(9.))
                         .child(heading("History").mb(px(-3.)))
-                        .when(d.events.is_empty(), |el| el.child(div().text_color(t.dim).child(nothing)))
-                        .children(d.events.iter().map(|(date, text)| {
+                        .when(d.events.is_empty(), |el| el.child(div().text_color(t.dim).child(said("nothing", nothing))))
+                        .children(d.events.iter().enumerate().map(|(ix, (date, text))| {
                             row()
                                 .items_start()
                                 .gap(px(8.))
-                                .child(div().w(px(54.)).flex_none().text_color(t.dim).child(*date))
-                                .child(div().flex_1().min_w(px(0.)).child(*text))
+                                .child(div().w(px(54.)).flex_none().text_color(t.dim).child(said(("date", ix), *date)))
+                                .child(div().flex_1().min_w(px(0.)).child(said(("event", ix), *text)))
                         })),
                 )
             })

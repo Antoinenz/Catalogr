@@ -3,11 +3,11 @@ use std::rc::Rc;
 
 use gpui_kit::base::{TableCell, TableRow, v_virtual_list};
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, Context, FontWeight, Window, div, px, size};
+use gpui_kit::{AnyElement, Context, Window, div, px, size};
 
 use crate::app::Catalogr;
 use crate::library::Kind;
-use crate::parts::{ellipsis, portrait, row};
+use crate::parts::{ellipsis, heading, portrait, row, said};
 use crate::theme::Theme;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -43,7 +43,7 @@ impl Catalogr {
     pub fn render_table(&mut self, t: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let lines = Rc::new(self.lines());
         if lines.is_empty() {
-            return div().px(px(16.)).pt(px(8.)).text_color(t.dim).child(format!("No drives match '{}'.", self.query)).into_any_element();
+            return div().px(px(16.)).pt(px(8.)).text_color(t.dim).child(said("no match", format!("No drives match '{}'.", self.query))).into_any_element();
         }
         let sizes = Rc::new(lines.iter().map(|l| size(px(0.), px(l.height()))).collect::<Vec<_>>());
         let theme = *t;
@@ -86,7 +86,7 @@ impl Catalogr {
     fn line(&mut self, ix: usize, line: Line, t: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let drive = match line {
             Line::Group(kind) => {
-                return row().w_full().h(px(33.)).px(px(8.)).pt(px(8.)).font_weight(FontWeight::SEMIBOLD).child(kind.plural()).into_any_element();
+                return row().w_full().h(px(33.)).px(px(8.)).pt(px(8.)).child(heading(kind.plural())).into_any_element();
             }
             Line::Drive(drive) => drive,
         };
@@ -97,6 +97,7 @@ impl Catalogr {
         TableRow::new(("row", drive), ix + 1)
             .aria_label(d.spoken())
             .aria_selected(selected)
+            .when(selected, |el| el.aria_active_descendant())
             .flex()
             .items_center()
             .w_full()
@@ -120,8 +121,8 @@ impl Catalogr {
                     .when(d.broken, |el| el.text_color(t.warn))
                     .child(ellipsis(d.what.clone())),
             )
-            .child(TableCell::new("size", 3).w(px(COLUMNS[2])).text_right().child(d.size))
-            .child(TableCell::new("checked", 4).w(px(COLUMNS[3])).text_color(t.dim).child(checked))
+            .child(TableCell::new("size", 3).w(px(COLUMNS[2])).text_right().child(said("text", d.size)))
+            .child(TableCell::new("checked", 4).w(px(COLUMNS[3])).text_color(t.dim).child(said("text", checked)))
             .into_any_element()
     }
 }

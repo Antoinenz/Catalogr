@@ -5,7 +5,7 @@ use gpui_kit::{AnyElement, Context, Render, Role, SharedString, Window, div, img
 
 use crate::app::{Catalogr, Layer};
 use crate::library::{Kind, Slot};
-use crate::parts::{column, row, sd_slot, texture_height};
+use crate::parts::{column, row, said, sd_slot, texture_height};
 use crate::pictures::picture;
 use crate::theme::{Foam, Theme, c};
 
@@ -41,7 +41,9 @@ impl Catalogr {
             .flex_1()
             .items_center()
             .child(row().gap(px(12.)).child(self.half(false, sd, t, window, cx)).child(self.half(true, sd, t, window, cx)))
-            .when(!out.is_empty(), |el| el.child(div().pt(px(14.)).px(px(24.)).text_color(t.dim).child(format!("Not in the case: {}", out.join(", ")))))
+            .when(!out.is_empty(), |el| {
+                el.child(div().pt(px(14.)).px(px(24.)).text_color(t.dim).child(said("out", format!("Not in the case: {}", out.join(", ")))))
+            })
             .into_any_element()
     }
 
@@ -140,6 +142,8 @@ impl Catalogr {
             .size_full()
             .accessibility_label(d.spoken())
             .selected(selected)
+            .aria_selected(selected)
+            .when(selected, |el| el.aria_active_descendant())
             .focusable(false)
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.select(Some(drive), cx);
