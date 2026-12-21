@@ -6,7 +6,7 @@ The same tables exist on every device and on the server. Ids are random UUIDs ma
 
 | Table | Holds |
 |---|---|
-| `drive` | Name, type (hard drive, SSD, USB stick, SD, microSD, adapter, other), size, description, notes, where it is kept, whether it is out of its place, picture, model, state (in use, doesn't mount, lost, given away) |
+| `drive` | Name, type (hard drive, SSD, USB stick, SD, microSD, adapter, other), size, description, notes, where it is kept, where it is now if that is somewhere else, picture, model, state (in use, doesn't mount, lost, given away) |
 | `drive_id` | One row per ID: drive, type, value, first seen, last seen |
 | `event` | Drive, type (added, checked, formatted, emptied, erased, moved, failed, note), when, the earliest it could have been, which device, details |
 | `place` | Name, and a layout if it is a case: a template and its slots |
@@ -14,11 +14,14 @@ The same tables exist on every device and on the server. Ids are random UUIDs ma
 | `picture_rule` | Model IDs and size, and the picture to use for them |
 | `file_list` | Drive, volume ID, when, number of files and folders, total size, hash of the stored list |
 | `change` | The log used for sync: table, row, field, value, time, device |
+| `saved_name` | A name waiting for a drive |
 | `device` | Name, last sync |
 
 Only a name is needed for a drive. Everything else can stay empty.
 
-"Kept in" is the home slot, and "out" says the card isn't there now. The case screen shows both: an empty slot and a line naming what is missing from it.
+"Kept in" is the home slot. "Now in" is where the card is at the moment if that is somewhere else, such as a camera, and it is free text. The case screen shows both: an empty slot, and a line naming what is missing and where it is.
+
+A saved name isn't a drive, so it doesn't count in totals or show up in the table. It leaves the list when a drive takes it.
 
 A deleted drive is marked deleted for a year, so a device that was offline doesn't bring it back, and it can be restored in that time.
 
@@ -97,7 +100,7 @@ A plain scan is fast enough, so there is no full-text index in the first version
 
 - JSON holds the whole library, pictures included as files next to it. It is the import format too.
 - CSV has one row per drive, for a spreadsheet.
-- The present list is about 25 drives. It has been transcribed by hand to JSON, so there is no spreadsheet importer to write.
+- The present list is about 15 drives and ten saved names. It has been transcribed by hand to JSON, so there is no spreadsheet importer to write.
 
 ## Tests
 

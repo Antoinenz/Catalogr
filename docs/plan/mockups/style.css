@@ -112,6 +112,8 @@ svg * { vector-effect: non-scaling-stroke; }
 .input { border: 1px solid var(--button-line); background: var(--field); border-radius: 6px; padding: 4px 9px; }
 .input.focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .input.focus i { display: inline-block; width: 1px; height: 14px; background: var(--text); vertical-align: -2px; margin-left: 1px; }
+.names { display: flex; gap: 14px; margin-top: -2px; padding-left: 1px; }
+.names .dim { margin-left: auto; }
 .input.pop { background: var(--button); position: relative; }
 .input.pop::after { content: ""; position: absolute; right: 11px; top: 9px; width: 6px; height: 6px; border: solid var(--dim); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
 .fresh .facts { grid-template-columns: 90px 1fr; }

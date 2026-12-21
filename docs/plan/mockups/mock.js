@@ -44,7 +44,7 @@ function caseView(layer, selected) {
 
 const PLACE = (s) => s ? `${LIB.caseName}, ${s[0] === "L" ? "left" : "right"} side, row ${s[1]}${s.includes(".") ? ", underneath" : ""}` : "";
 function details(i) {
-  const facts = i.facts || [i.size && ["Size", i.size], ["Type", i.kind === "SD" ? "SD card" : i.kind === "microSD" ? "microSD card" : i.kind], i.fs && ["Format", i.fs], i.id_text && ["Volume ID", `<span class="mono">${i.id_text}</span>`], ["Kept in", PLACE(i.slot)], i.out && ["Now", "Not in the case"]].filter(Boolean);
+  const facts = i.facts || [i.size && ["Size", i.size], ["Type", i.kind === "SD" ? "SD card" : i.kind === "microSD" ? "microSD card" : i.kind], i.fs && ["Format", i.fs], i.id_text && ["Volume ID", `<span class="mono">${i.id_text}</span>`], ["Kept in", PLACE(i.slot)], i.out && ["Now in", i.out]].filter(Boolean);
   const checked = i.events || i.count;
   return `<div class="head"><div class="pic">${picture(i, 76)}</div><div><h2>${full(i)}</h2><p class="${i.bad ? "warn" : ""}">${i.what || "<span class=dim>No description</span>"}</p>${i.pic || i.kind === "Adapter" ? "" : `<button class="link">Add a picture</button>`}</div></div>
     <dl class="facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
@@ -60,14 +60,14 @@ function table(selected) {
       `<div class="tr ${selected === i.id ? "on" : ""}"><span class="thumb">${i.pic ? `<img class="${i.kind === "microSD" ? "land" : ""}" src="${src(i)}" alt="">` : shape(k)}</span><span>${i.name}</span><span class="${i.bad ? "warn" : i.what === "Empty" ? "dim" : ""}">${i.what || ""}</span><span class="r">${i.size || ""}</span><span class="dim">${i.checked || (i.size && !i.bad ? "Never" : "")}</span></div>`).join("")).join("") + `</div>`;
 }
 
-const outLine = () => { const o = LIB.items.filter((i) => i.out); return o.length ? `<p class="out dim">Not in the case: ${o.map(full).join(", ")}</p>` : ""; };
+const outLine = () => { const o = LIB.items.filter((i) => i.out); return o.length ? `<p class="out dim">Not in the case: ${o.map((i) => `${full(i)} (${i.out})`).join(", ")}</p>` : ""; };
 
 const SCREENS = {
   case: (layer, sel) => `<div class="window">${sidebar("case0")}<div class="main"><div class="toolbar"><h1>${LIB.caseName}</h1><div class="seg"><button aria-pressed="${layer === "cards"}">Cards</button><button aria-pressed="${layer !== "cards"}">Underneath</button></div><div class="search">Search</div></div>${caseView(layer, sel)}${outLine()}</div><aside class="details">${details(LIB.items.find((i) => i.id === sel))}</aside></div>`,
   drives: () => `<div class="window">${sidebar("drives")}<div class="main"><div class="toolbar"><h1>Drives</h1><div class="search">Search</div><button class="btn">Add drive</button></div>${table(LIB.main.id)}</div><aside class="details">${details({ ...LIB.items.find((i) => i.id === LIB.main.id), ...LIB.main })}</aside></div>`,
   fresh: () => `<div class="window two">${sidebar("plug2")}<div class="main"><div class="toolbar"><h1>Plugged in: ${LIB.fresh.title}</h1></div><div class="check fresh"><div><img src="${src(LIB.fresh)}" alt="" width="104"><button class="link">Change picture…</button></div><div>
     <h2>This drive isn't in your library yet</h2><p class="dim">The model came from the drive itself, and the picture is the one saved for that model.</p>
-    <div class="form"><label>Name</label><span class="input focus">Winnie<i></i></span><label>What's on it</label><span class="input dim">Optional</span><label>Kept in</label><span class="input pop">Desk drawer</span></div>
+    <div class="form"><label>Name</label><span class="input focus"><i></i></span><span></span><span class="names">${LIB.names.slice(0, 4).map((n) => `<button class="link">${n}</button>`).join("")}<span class="dim">saved names</span></span><label>What's on it</label><span class="input dim">Optional</span><label>Kept in</label><span class="input pop">Desk drawer</span></div>
     <dl class="facts">${LIB.fresh.facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
     <div class="actions"><button class="btn go">Add drive</button><button class="btn">It's one I already have…</button></div>
     </div></div></div></div>`,

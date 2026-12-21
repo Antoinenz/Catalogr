@@ -14,7 +14,8 @@ It replaces a spreadsheet. The file indexer planned in August 2026 is shelved, a
 
 ## What the first full version does
 
-- Lists every drive, including ones that are only a name so far.
+- Lists every drive, including ones with nothing but a name.
+- Keeps a list of names saved for future drives, and offers them when one is added.
 - Draws the card case the way it is laid out: 12 SD slots with two microSD recesses under each. Other cases can be described with a small template.
 - Shows a real picture of each drive.
 - Recognises a drive when it is plugged in, asks when it isn't sure, and offers to add it when it is new.
@@ -81,7 +82,7 @@ Each one ends with something usable.
 
 ### M1: the library, version 0.1.0
 
-- Drives, places, the case screen, the table, details, editing with undo, search by name and description.
+- Drives, places, the case screen, the table, details, editing with undo, search by name and description, saved names.
 - Import of the existing list (already transcribed from the spreadsheet) and of the card pictures already cut out.
 - Import and export as JSON, export as CSV.
 - Installers and the updater. These come first because every later version arrives through them.
@@ -121,11 +122,13 @@ Each one ends with something usable.
 | The app never erases or formats | The system tools already do it, and a mistake here would destroy data |
 | Settings for file lists, not for looks | The theme follows the system. There are no colour or density options |
 
-## Open questions
+## Answered on 21 December 2026
 
-1. GPUI, if it passes the test, or stay with egui from the start?
-2. The updater downloads from GitHub Releases, which needs this repo to be public. The alternative is serving updates from the home server, which then only works on the tailnet. Public is the simpler one, and it is how the other apps do it.
-3. Is a phone view wanted? It would change what the server has to do, so it is better known before M2.
+| Question | Answer |
+|---|---|
+| GPUI or egui | GPUI if it passes the test in M0 |
+| Public repo | Yes, public since the same day, so updates come from GitHub Releases |
+| A phone view | Not now, but possible later. The server therefore keeps the library in ordinary tables that a web page could read, and doesn't treat it as a sealed file |
 
 ## Risks
 

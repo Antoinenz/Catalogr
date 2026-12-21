@@ -2,6 +2,7 @@
 const LIB = {
   caseName: "Card case",
   sidebar: { cases: ["Card case", "Desk drawer"], plugged: [["Otis", "1 TB"], ["64 GB card", "Not matched"], ["Ultra USB 3.0", "New"]] },
+  names: ["Winnie", "Hugo", "Nell", "Basil"],
   items: [
     { id: "t16", slot: "L1a", kind: "SD", name: "Transcend", size: "16 GB", what: "Empty", pic: "transcend-16", checked: "2 Dec" },
     { id: "t4", slot: "L1b", kind: "SD", name: "Transcend", size: "4 GB", what: "Empty", pic: "transcend-4", checked: "2 Dec" },
@@ -21,8 +22,8 @@ const LIB = {
       folders: [["Video", "88.1 GB"], ["Scans", "8.3 GB"]],
       events: [["27 Aug", "Checked on MacBook. 9,310 files, 96.4 GB."], ["26 Aug", "Formatted: FAT32 to exFAT."], ["26 Aug", "Added."]], pic: "micro-extreme-plus-128" },
     { id: "m64", slot: "L3b.1", kind: "microSD", name: "EVO+", size: "64 GB", what: "Pi backup", checked: "Aug", pic: "micro-samsung-64" },
-    { id: "m128e", slot: "R2a.1", out: true, kind: "microSD", name: "EVO", size: "128 GB", what: "Empty", checked: "Nov" },
-    { id: "m64e", slot: "R2a.2", out: true, kind: "microSD", name: "Extreme", size: "64 GB", what: "Pi boot card", checked: "3 Oct" },
+    { id: "m128e", slot: "R2a.1", out: "camera", kind: "microSD", name: "EVO", size: "128 GB", what: "Empty", checked: "Nov" },
+    { id: "m64e", slot: "R2a.2", out: "the Pi", kind: "microSD", name: "Extreme", size: "64 GB", what: "Pi boot card", checked: "3 Oct" },
     { id: "otis", kind: "Hard drive", name: "Otis", size: "1 TB", what: "Video projects", checked: "Today" },
     { id: "mabel", kind: "USB stick", name: "Mabel", size: "64 GB", what: "Installers", checked: "Nov" },
     { id: "ines", kind: "USB stick", name: "Ines", size: "32 GB", what: "School", checked: "Jun" },

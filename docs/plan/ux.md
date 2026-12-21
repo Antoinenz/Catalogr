@@ -23,7 +23,7 @@ Opens to the case drawn as it is in real life, dark foam and all, with the real 
 - The Cards and Underneath buttons switch between the two layers. Holding the space bar shows the other layer while it is held.
 - Dragging a card to another slot moves it. If the slot is taken, the two swap. Undo brings both back.
 - An empty slot offers "Put a card here" when clicked, with the cards that are out listed first.
-- "Not in the case" lists cards whose home is this case but that are somewhere else.
+- "Not in the case" lists cards whose home is this case, with where they are now.
 - A search dims the cards that don't match and leaves them where they are.
 
 ![Underneath](mockups/case-underneath.png)
@@ -40,7 +40,7 @@ Details open on the right. They read as text. Clicking a value edits it in place
 
 ![New drive](mockups/new-drive.png)
 
-A drive the app hasn't seen before. The name is ready to be typed, the model is filled in from the drive, and the picture comes from the library if that model has one.
+A drive the app hasn't seen before. The name is ready to be typed, the model is filled in from the drive, and the picture comes from the library if that model has one. Names saved for later are listed under the field, and clicking one uses it.
 
 ### Not sure
 
