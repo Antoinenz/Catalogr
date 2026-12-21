@@ -1,0 +1,2 @@
+# Signed byte for byte, so the line endings have to stay as they are.
+crates/catalogr-update/tests/SHA256SUMS* -text
