@@ -1,9 +1,0 @@
-wait 1000
-screenshot screens/case.png
-click label:Underneath
-wait 200
-screenshot screens/underneath.png
-key secondary-1
-wait 200
-screenshot screens/table.png
-quit
