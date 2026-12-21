@@ -1,0 +1,18 @@
+[package]
+name = "catalogr"
+description = "A library of your hard drives, USB sticks and memory cards"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+gpui-kit.workspace = true
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[features]
+driver = ["gpui-kit/driver"]
+
+[dev-dependencies]
+gpui-kit = { workspace = true, features = ["test-support"] }
