@@ -92,9 +92,9 @@ Things to know when building on it:
 
 ## Milestones
 
-Each one ends with something usable.
+Each one ends with something usable. How versions are numbered and released is in [release.md](../development/release.md).
 
-### M0: tests before building
+### M0: tests before building, versions 0.0.x
 
 - The GPUI test above. Done.
 - Read IDs from real cards and sticks on macOS, Windows and Linux, and confirm they match across systems. So far this is proven with disk images, and with one USB hard drive on macOS.
@@ -108,18 +108,18 @@ Each one ends with something usable.
 - Import and export as JSON, export as CSV.
 - Installers and the updater. These come first because every later version arrives through them.
 
-### M2: sync
+### M2: sync, version 0.2.0
 
 - The server, pairing a device, merging, pictures synced as files.
 - Deploy to the home server on the tailnet, with nightly backups.
 
-### M3: plugged-in drives
+### M3: plugged-in drives, version 0.3.0
 
 - Recognising, adding and matching drives.
 - File lists, search across all drives, comparing two checks.
 - Noticing formatted and emptied drives.
 
-### M4: pictures by model
+### M4: pictures by model, version 0.4.0
 
 - Remembering a picture for a model and using it for the next drive of that model.
 - Finding a picture online, and cutting a drive out of a photo inside the app.
