@@ -46,6 +46,10 @@ struct DriveEntry {
     description: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     notes: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    serial: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    model: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     place: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -116,6 +120,8 @@ impl Library {
                 size,
                 description: drive.description.clone(),
                 notes: drive.notes.clone(),
+                serial: drive.serial.clone(),
+                model: drive.model.clone(),
                 place: contents.places.iter().find(|p| Some(&p.id) == drive.place.as_ref()).map(|p| p.name.clone()),
                 slot: drive.slot.map(Slot::code),
                 now_in: drive.now_in.clone(),
@@ -187,6 +193,8 @@ impl Library {
                 size,
                 description: entry.description,
                 notes: entry.notes,
+                serial: entry.serial,
+                model: entry.model,
                 place: entry.place.map(|name| place_id(&name, false)),
                 slot,
                 now_in: entry.now_in,
@@ -209,7 +217,7 @@ impl Library {
 
 /// One row per drive, for a spreadsheet.
 pub fn csv(contents: &Contents) -> String {
-    let mut text = String::from("Name,Type,Size,Description,Kept in,Position,Now in,Last checked,Notes\r\n");
+    let mut text = String::from("Name,Type,Size,Description,Serial number,Model,Kept in,Position,Now in,Last checked,Notes\r\n");
     for drive in &contents.drives {
         let place = contents.places.iter().find(|p| Some(&p.id) == drive.place.as_ref()).map_or("", |p| &p.name);
         let cells = [
@@ -217,6 +225,8 @@ pub fn csv(contents: &Contents) -> String {
             drive.kind.name(),
             &drive.size.map(size_text).unwrap_or_default(),
             &drive.description,
+            &drive.serial,
+            &drive.model,
             place,
             &drive.slot.map(Slot::describe).unwrap_or_default(),
             &drive.now_in,

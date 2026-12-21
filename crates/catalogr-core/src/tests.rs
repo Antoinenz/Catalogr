@@ -24,6 +24,8 @@ fn a_library_is_still_there_after_closing_it() {
     let full = Drive {
         description: "Camera".into(),
         notes: "Bought in 2024".into(),
+        serial: "4C53 0001".into(),
+        model: "SDSDXWF".into(),
         place: Some(place.id.clone()),
         slot: Slot::parse("R1a"),
         now_in: "camera".into(),
@@ -41,6 +43,7 @@ fn a_library_is_still_there_after_closing_it() {
     assert_eq!(contents.places, [place]);
     let read = &contents.drives[0];
     assert_eq!((&read.name, &read.description, &read.notes, &read.now_in), (&full.name, &full.description, &full.notes, &full.now_in));
+    assert_eq!((&read.serial, &read.model), (&full.serial, &full.model));
     assert_eq!((read.kind, read.size, read.slot, read.state, &read.picture), (full.kind, full.size, full.slot, full.state, &full.picture));
     let dates: Vec<_> = read.history.iter().map(|e| e.date.as_str()).collect();
     assert_eq!(dates, ["2026-12", "2026-12-14", "2024"]);
@@ -129,7 +132,13 @@ fn three_devices_end_up_the_same_whatever_the_order() {
 fn an_export_can_be_imported_elsewhere() {
     let (_a, mut library_a) = library();
     let case = Place { id: new_id(), name: "Card case".into(), layout: Some(CASE_LAYOUT.into()) };
-    let odd = Drive { size: Some(63_864_569_856), notes: "Two\nlines, \"quoted\"".into(), ..drive("Ünïcode 💾") };
+    let odd = Drive {
+        size: Some(63_864_569_856),
+        notes: "Two\nlines, \"quoted\"".into(),
+        serial: "4C53 0001".into(),
+        model: "SDSDXWF".into(),
+        ..drive("Ünïcode 💾")
+    };
     let card = Drive {
         place: Some(case.id.clone()),
         slot: Slot::parse("L1a"),
@@ -201,5 +210,21 @@ fn a_picture_name_from_another_device_stays_in_the_folder() {
 fn a_spreadsheet_gets_plain_text() {
     let risky = Drive { description: "=1+1".into(), notes: "a, \"b\"".into(), ..drive("Ultra") };
     let text = csv(&Contents { drives: vec![risky], ..Default::default() });
-    assert_eq!(text.lines().nth(1).unwrap(), "Ultra,SD card,32 GB,'=1+1,,,,,\"a, \"\"b\"\"\"");
+    assert_eq!(text.lines().nth(1).unwrap(), "Ultra,SD card,32 GB,'=1+1,,,,,,,\"a, \"\"b\"\"\"");
+}
+
+#[test]
+fn a_library_is_open_in_one_place_at_a_time() {
+    let (folder, library) = library();
+    let error = Library::open(folder.path()).err().unwrap();
+    assert_eq!(error.to_string(), "this library is already open in another window");
+    drop(library);
+    assert!(Library::open(folder.path()).is_ok());
+}
+
+#[test]
+fn every_slot_is_listed_once() {
+    let codes: std::collections::HashSet<_> = Slot::all().map(Slot::code).collect();
+    assert_eq!(codes.len(), 36);
+    assert!(codes.iter().all(|code| Slot::parse(code).is_some()));
 }

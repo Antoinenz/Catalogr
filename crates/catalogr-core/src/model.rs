@@ -49,7 +49,42 @@ words!(EventKind {
     Failed = "failed",
 });
 
+impl State {
+    pub fn name(self) -> &'static str {
+        match self {
+            State::InUse => "In use",
+            State::DoesntMount => "Doesn't mount",
+            State::Lost => "Lost",
+            State::GivenAway => "Given away",
+        }
+    }
+}
+
+impl EventKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            EventKind::Note => "Note",
+            EventKind::Added => "Added",
+            EventKind::Checked => "Checked",
+            EventKind::Formatted => "Formatted",
+            EventKind::Emptied => "Emptied",
+            EventKind::Erased => "Erased",
+            EventKind::Moved => "Moved",
+            EventKind::Failed => "Failed a check",
+        }
+    }
+}
+
 impl Kind {
+    pub fn is_card(self) -> bool {
+        matches!(self, Kind::Sd | Kind::MicroSd)
+    }
+
+    /// Whether it can go in the card case.
+    pub fn fits_a_case(self) -> bool {
+        self.is_card() || self == Kind::Adapter
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Kind::HardDrive => "Hard drive",
@@ -104,6 +139,12 @@ impl Slot {
         if self.under == 0 { position } else { format!("{position}.{}", self.under) }
     }
 
+    /// Every slot in the case, the ones on top before the recesses.
+    pub fn all() -> impl Iterator<Item = Slot> {
+        let columns = move |under| (0..12).map(move |n| Slot::new(n >= 6, n % 6 / 2, n % 2, under));
+        columns(0).chain((0..12).flat_map(move |n| [1, 2].map(|under| Slot::new(n >= 6, n % 6 / 2, n % 2, under))))
+    }
+
     pub fn takes(self, kind: Kind) -> bool {
         if self.under > 0 { kind == Kind::MicroSd } else { matches!(kind, Kind::Sd | Kind::Adapter) }
     }
@@ -131,6 +172,8 @@ pub struct Drive {
     pub size: Option<u64>,
     pub description: String,
     pub notes: String,
+    pub serial: String,
+    pub model: String,
     /// The ID of the place it is kept in.
     pub place: Option<String>,
     pub slot: Option<Slot>,
@@ -147,7 +190,7 @@ impl Drive {
     /// Cards are often named after their model, so the size is part of what people call them.
     pub fn title(&self) -> String {
         match self.size {
-            Some(size) if matches!(self.kind, Kind::Sd | Kind::MicroSd) => format!("{} {}", self.name, size_text(size)),
+            Some(size) if self.kind.is_card() => format!("{} {}", self.name, size_text(size)),
             _ => self.name.clone(),
         }
     }
@@ -163,7 +206,7 @@ impl Drive {
     /// Whether every word of the query is somewhere in the drive's own details.
     pub fn matches(&self, query: &str) -> bool {
         let size = self.size.map(size_text).unwrap_or_default();
-        let text = [&self.name, &self.description, &self.notes, &self.now_in, &size, self.kind.name()].join("\n").to_lowercase();
+        let text = [&self.name, &self.description, &self.notes, &self.serial, &self.model, &self.now_in, &size, self.kind.name()].join("\n").to_lowercase();
         query.to_lowercase().split_whitespace().all(|word| text.contains(word))
     }
 }

@@ -4,6 +4,7 @@
 //! the device, and the latest one for a field is its value. Undo writes the old value as a new change,
 //! and sync will send the log to other devices.
 mod clock;
+mod dates;
 mod files;
 mod model;
 
@@ -20,6 +21,7 @@ pub use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use clock::Clock;
+pub use dates::{date_text, parse_date, today};
 pub use files::{Imported, csv};
 pub use model::*;
 
@@ -35,7 +37,7 @@ const TABLES_1: &str = "
     );
     CREATE TABLE drive (
         id TEXT PRIMARY KEY, name TEXT, kind TEXT, size INTEGER, description TEXT, notes TEXT,
-        place TEXT, slot TEXT, now_in TEXT, picture TEXT, state TEXT, deleted INTEGER
+        serial TEXT, model TEXT, place TEXT, slot TEXT, now_in TEXT, picture TEXT, state TEXT, deleted INTEGER
     );
     CREATE TABLE event (id TEXT PRIMARY KEY, drive TEXT, kind TEXT, date TEXT, note TEXT, deleted INTEGER);
     CREATE TABLE place (id TEXT PRIMARY KEY, name TEXT, layout TEXT, deleted INTEGER);
@@ -45,7 +47,7 @@ const TABLES_1: &str = "
 
 /// The fields that have a column. Changes to others come from newer versions, and stay in the log.
 const COLUMNS: &[(&str, &[&str])] = &[
-    ("drive", &["name", "kind", "size", "description", "notes", "place", "slot", "now_in", "picture", "state", "deleted"]),
+    ("drive", &["name", "kind", "size", "description", "notes", "serial", "model", "place", "slot", "now_in", "picture", "state", "deleted"]),
     ("event", &["drive", "kind", "date", "note", "deleted"]),
     ("place", &["name", "layout", "deleted"]),
     ("saved_name", &["name", "deleted"]),
@@ -95,20 +97,20 @@ pub struct Library {
     clock: Clock,
     undo: Vec<Vec<Change>>,
     redo: Vec<Vec<Change>>,
+    _lock: fs::File,
 }
 
 pub fn new_id() -> String {
     uuid::Uuid::new_v4().to_string()
 }
 
-pub fn today() -> String {
-    jiff::Zoned::now().date().to_string()
-}
-
 impl Library {
     /// Opens the library in a folder, and makes one if there is none.
     pub fn open(folder: &Path) -> Result<Self> {
         fs::create_dir_all(folder.join("pictures")).with_context(|| format!("can't create {}", folder.display()))?;
+        // Two copies of the app would overwrite each other's edits.
+        let lock = fs::File::create(folder.join("open.lock")).with_context(|| format!("can't write in {}", folder.display()))?;
+        ensure!(!matches!(lock.try_lock(), Err(fs::TryLockError::WouldBlock)), "this library is already open in another window");
         let file = folder.join("library.sqlite");
         let mut db = Connection::open(&file).with_context(|| format!("can't open {}", file.display()))?;
         db.busy_timeout(std::time::Duration::from_secs(5))?;
@@ -126,7 +128,7 @@ impl Library {
         if let Some(time) = db.query_row("SELECT max(time) FROM change", [], |r| r.get::<_, Option<String>>(0))? {
             clock.saw(&time);
         }
-        Ok(Self { db, folder: folder.into(), device, clock, undo: vec![], redo: vec![] })
+        Ok(Self { db, folder: folder.into(), device, clock, undo: vec![], redo: vec![], _lock: lock })
     }
 
     pub fn folder(&self) -> &Path {
@@ -216,7 +218,7 @@ impl Library {
             history.entry(text(r.get(0)?)).or_default().push(event);
         }
         let mut query = self.db.prepare_cached(
-            "SELECT id, name, kind, size, description, notes, place, slot, now_in, picture, state FROM drive
+            "SELECT id, name, kind, size, description, notes, serial, model, place, slot, now_in, picture, state FROM drive
              WHERE deleted = 0 ORDER BY name COLLATE NOCASE, size, id",
         )?;
         let drives = query
@@ -230,11 +232,13 @@ impl Library {
                     size: r.get::<_, Option<i64>>(3)?.and_then(|size| size.try_into().ok()),
                     description: text(r.get(4)?),
                     notes: text(r.get(5)?),
-                    place: r.get(6)?,
-                    slot: r.get::<_, Option<String>>(7)?.and_then(|code| Slot::parse(&code)),
-                    now_in: text(r.get(8)?),
-                    picture: r.get(9)?,
-                    state: State::from_word(&text(r.get(10)?)).unwrap_or_default(),
+                    serial: text(r.get(6)?),
+                    model: text(r.get(7)?),
+                    place: r.get(8)?,
+                    slot: r.get::<_, Option<String>>(9)?.and_then(|code| Slot::parse(&code)),
+                    now_in: text(r.get(10)?),
+                    picture: r.get(11)?,
+                    state: State::from_word(&text(r.get(12)?)).unwrap_or_default(),
                 })
             })?
             .collect::<Result<_, _>>()?;
@@ -272,6 +276,8 @@ pub fn add_drive(drive: &Drive) -> Vec<Change> {
         Change::drive(id, "size", drive.size),
         Change::drive(id, "description", drive.description.trim()),
         Change::drive(id, "notes", drive.notes.trim()),
+        Change::drive(id, "serial", drive.serial.trim()),
+        Change::drive(id, "model", drive.model.trim()),
         Change::drive(id, "place", drive.place.clone()),
         Change::drive(id, "slot", drive.slot.map(Slot::code)),
         Change::drive(id, "now_in", drive.now_in.trim()),
