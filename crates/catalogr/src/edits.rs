@@ -252,7 +252,13 @@ impl Catalogr {
         let typed = input.read(cx).value().trim().to_string();
         if save && self.current(&target).is_some_and(|old| old != typed) {
             match changes_for(&target, &typed) {
-                Ok(changes) => _ = self.commit(changes, cx),
+                Ok(changes) => {
+                    self.commit(changes, cx);
+                    // A new name can move the row out of view.
+                    if let Target::Drive(id, Field::Name) = &target {
+                        self.scroll_to(id);
+                    }
+                }
                 Err(reason) => self.tell(reason, false, cx),
             }
         }

@@ -6,7 +6,7 @@ use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AnyWindowHandle, App, ElementId, Entity, KeyBinding, TestAppContext, Window, point, px};
 use tempfile::TempDir;
 
-use crate::app::{Cancel, Catalogr, Delete, Down, Layer, Next, Right, Screen, Undo};
+use crate::app::{Cancel, Catalogr, Delete, Down, Layer, Next, Rename, Right, Screen, Undo};
 use crate::edits::{Field, Target};
 use crate::parts::named;
 use crate::pictures::Pictures;
@@ -34,6 +34,7 @@ fn open_with(cx: &mut TestAppContext, sample: bool) -> Open {
             KeyBinding::new("right", Right, Some("Browse")),
             KeyBinding::new("delete", Delete, Some("Browse")),
             KeyBinding::new("escape", Cancel, Some("Edit")),
+            KeyBinding::new("enter", Rename, Some("Browse")),
         ]);
     });
     let contents = library.contents().unwrap();
@@ -182,6 +183,21 @@ fn an_empty_slot_starts_a_card_that_goes_there(cx: &mut TestAppContext) {
     app.read_with(cx, |app, _| {
         assert_eq!((app.contents.drives.len(), app.contents.saved_names.len()), (21, 3));
     });
+}
+
+#[gpui_kit::test]
+fn an_empty_slot_can_be_used_from_the_keyboard(cx: &mut TestAppContext) {
+    for key in ["enter", "space"] {
+        let (window, app, _folder) = open(cx);
+        with(cx, window, |window, cx| app.update(cx, |app, cx| app.select("ultra-32", window, cx)));
+        with(cx, window, |window, cx| window.press("tab", cx));
+        with(cx, window, |window, cx| window.press(key, cx));
+        app.read_with(cx, |app, _| {
+            assert_eq!(app.adding.as_ref().and_then(|a| a.slot).map(Slot::code), Some("R2a".into()), "{key}");
+            assert!(app.editing.is_none());
+            assert_eq!(app.visible_layer(), Layer::Cards, "{key}");
+        });
+    }
 }
 
 #[gpui_kit::test]

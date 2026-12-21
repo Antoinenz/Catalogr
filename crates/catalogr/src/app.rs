@@ -193,6 +193,10 @@ impl Catalogr {
         if let Some(slot) = slot {
             self.layer = if slot.under > 0 { Layer::Underneath } else { Layer::Cards };
         }
+        self.scroll_to(id);
+    }
+
+    pub fn scroll_to(&self, id: &str) {
         if let Some(at) = self.lines().iter().position(|line| matches!(line, Line::Drive(ix) if self.contents.drives[*ix].id == id)) {
             self.table_scroll.scroll_to_item(at, ScrollStrategy::Nearest);
         }
@@ -561,7 +565,10 @@ impl Render for Catalogr {
                             .on_action(cx.listener(|this, _: &Left, window, cx| this.step(-1, 0, window, cx)))
                             .on_action(cx.listener(|this, _: &Right, window, cx| this.step(1, 0, window, cx)))
                             .on_action(cx.listener(|this, _: &Rename, window, cx| {
-                                if let Some(drive) = this.selected.clone() {
+                                // An empty slot has its own use for the key.
+                                if !this.browse.is_focused(window) {
+                                    cx.propagate();
+                                } else if let Some(drive) = this.selected.clone() {
                                     this.edit(Target::Drive(drive, Field::Name), window, cx);
                                 }
                             }))
@@ -570,8 +577,8 @@ impl Render for Catalogr {
                                     this.delete_drive(&drive, cx);
                                 }
                             }))
-                            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
-                                if event.keystroke.key == "space" && !this.peeking && this.open_case().is_some() {
+                            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                                if event.keystroke.key == "space" && this.browse.is_focused(window) && !this.peeking && this.open_case().is_some() {
                                     this.peeking = true;
                                     cx.notify();
                                 }
