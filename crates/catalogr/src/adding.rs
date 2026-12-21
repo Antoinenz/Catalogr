@@ -3,11 +3,14 @@ use catalogr_core::{Change, Drive, Event, EventKind, Kind, SavedName, Slot, add_
 use gpui_kit::base::Button;
 use gpui_kit::base::input::{Input, InputEvent, InputState};
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, Context, Entity, Focusable, SharedString, Subscription, Window, div, px};
+use gpui_kit::{AnyElement, Context, Entity, Focusable, Pixels, SharedString, Subscription, Window, div, px};
 
 use crate::app::{Cancel, Catalogr, Screen};
 use crate::parts::{Choice, button, column, heading, link, menu, named, primary, row, said, select_button};
 use crate::theme::{Foam, Theme, c};
+
+/// Wide enough for "What's on it" in the fonts Linux uses.
+const LABEL: Pixels = px(84.);
 
 pub struct Adding {
     pub kind: Kind,
@@ -158,7 +161,7 @@ impl Catalogr {
         let saved: Vec<_> = saved.collect();
         let keep = if is_saved { "Remove this saved name" } else { "Save this name for later" };
         let names = column()
-            .pl(px(86.))
+            .pl(LABEL + px(10.))
             .gap(px(3.))
             .when(!saved.is_empty(), |el| {
                 el.child(row().flex_wrap().gap_x(px(8.)).child(div().text_color(t.dim).child(said("saved names", "Saved names"))).children(saved))
@@ -186,10 +189,10 @@ impl Catalogr {
             .child(field("What's on it", &adding.description, window, cx))
             .child(field("Serial", &adding.serial, window, cx))
             .child(labelled("Kept in", div().child(places), t))
-            .children(adding.problem.clone().map(|problem| div().pl(px(86.)).text_color(t.warn).child(said("problem", problem))))
+            .children(adding.problem.clone().map(|problem| div().pl(LABEL + px(10.)).text_color(t.warn).child(said("problem", problem))))
             .child(
                 row()
-                    .pl(px(86.))
+                    .pl(LABEL + px(10.))
                     .pt(px(6.))
                     .gap(px(8.))
                     .child(primary("add-now", "Add", t).on_click(cx.listener(|this, _, window, cx| this.finish_adding(window, cx))))
@@ -200,7 +203,7 @@ impl Catalogr {
 }
 
 fn labelled(label: &'static str, control: gpui_kit::Div, t: &Theme) -> impl IntoElement + use<> {
-    row().gap(px(10.)).child(div().w(px(76.)).flex_none().text_color(t.dim).child(label)).child(control.flex_1().min_w(px(0.)))
+    row().gap(px(10.)).child(div().w(LABEL).flex_none().text_color(t.dim).child(label)).child(control.flex_1().min_w(px(0.)))
 }
 
 /// An empty slot, which starts a new card when it is clicked.

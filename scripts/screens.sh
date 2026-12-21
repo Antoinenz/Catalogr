@@ -15,12 +15,15 @@ picture() {
         echo "screenshot screens/$1.png"
         return
     fi
-    # The software renderer can take a while, and until then the screen is black.
+    # The software renderer can take a while, and until then the screen is black. The commands before
+    # this one may still be running when it isn't any more, so the picture is taken once again.
     for _ in $(seq 20); do
         sleep 2
         import -window root "screens/$1.png"
-        if [ "$(wc -c <"screens/$1.png")" -gt 20000 ]; then return; fi
+        if [ "$(wc -c <"screens/$1.png")" -gt 20000 ]; then break; fi
     done
+    sleep 2
+    import -window root "screens/$1.png"
 }
 commands() {
     echo "wait 1000"
