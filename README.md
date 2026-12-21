@@ -1,14 +1,19 @@
-# Catalogr — Planning Docs
+# Catalogr
 
-An open-source, cross-platform alternative to [DriveBuddy](https://www.drive-buddy.io/) (macOS-only offline drive indexer/search app). "Catalogr" is a working name — see `03-naming.md`.
+**A library of your hard drives, USB sticks and memory cards, with what's on them and what happened to them.**
 
-## Contents
+![The card case screen](docs/plan/mockups/case.png)
 
-1. [`01-competitor-analysis.md`](./01-competitor-analysis.md) — what DriveBuddy actually does today, pricing, constraints
-2. [`02-feature-scope.md`](./02-feature-scope.md) — MVP feature tiers (parity vs. differentiators)
-3. [`03-naming.md`](./03-naming.md) — name brainstorm and availability notes
-4. [`04-architecture.md`](./04-architecture.md) — tech stack, data model, build order
+Planned, not built yet. The picture above is a mockup.
 
-## One-line pitch
+- Every drive with its name, picture, size, serial number and the place it is kept
+- Your card case drawn the way it is, both layers of it
+- A list of the files on each drive that can be searched while it is unplugged
+- A history: checked, formatted, emptied, erased
+- Works offline on macOS, Windows and Linux, and syncs through your own small server
 
-A local-first, cross-platform (macOS/Windows/Linux) tool that indexes external drives so you can search for files even when the drive is unplugged — plus EXIF/media search, duplicate detection, and an open index format DriveBuddy doesn't offer.
+Written in Rust. The plan starts at [docs/plan/plan.md](docs/plan/plan.md).
+
+## License
+
+[MIT](LICENSE)
