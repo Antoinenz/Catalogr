@@ -41,7 +41,7 @@ pub fn link(id: impl Into<ElementId>, label: &'static str, t: &Theme) -> Button 
 }
 
 /// The picture of a drive, or a plain shape of its type. `height` is for an SD card, other types follow from it.
-pub fn portrait(drive: &Drive, height: f32, t: &Theme, window: &Window, cx: &App) -> gpui_kit::AnyElement {
+pub fn portrait(drive: &Drive, height: f32, t: &Theme, window: &Window, cx: &mut App) -> gpui_kit::AnyElement {
     let height = if drive.kind == Kind::MicroSd { height * 0.82 } else { height };
     match drive.picture.and_then(|name| picture(name, texture_height(height, window), cx)) {
         Some((image, ratio)) => img(image).h(px(height)).w(px(height * ratio)).flex_none().into_any_element(),
