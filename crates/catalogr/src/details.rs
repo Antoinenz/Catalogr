@@ -1,5 +1,5 @@
 //! The panel on the right. Values are text until they are clicked.
-use catalogr_core::{Drive, EventKind, Kind, Slot, State, date_text};
+use catalogr_core::{Drive, EventKind, Kind, State, date_text};
 use gpui_kit::base::Button;
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, ExternalPaths, FontWeight, SharedString, Window, div, px};
@@ -81,7 +81,7 @@ impl Catalogr {
 
         let place = self.contents.places.iter().find(|p| Some(&p.id) == d.place.as_ref());
         let kept = match (place, d.slot) {
-            (Some(place), Some(slot)) => format!("{}, {}", place.name, Slot::describe(slot)),
+            (Some(place), Some(slot)) => format!("{}, {}", place.name, slot.describe().replace("row ", "row\u{a0}")),
             (Some(place), None) => place.name.clone(),
             (None, _) => "Choose a place".into(),
         };

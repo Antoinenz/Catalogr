@@ -26,7 +26,7 @@ impl Line {
     }
 }
 
-const COLUMNS: [f32; 4] = [30., 148., 58., 74.];
+const COLUMNS: [f32; 4] = [30., 148., 58., 82.];
 
 impl Catalogr {
     pub fn lines(&self) -> Vec<Line> {
