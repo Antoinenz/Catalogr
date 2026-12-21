@@ -940,8 +940,12 @@ checksum = "37b2a672a2cb129a2e41c10b1224bb368f9f37a2b16b612598138befd7b37eb5"
 name = "catalogr"
 version = "0.0.1"
 dependencies = [
+ "anyhow",
+ "catalogr-core",
+ "dirs 6.0.0",
  "gpui-kit",
  "image",
+ "tempfile",
  "winresource",
 ]
 

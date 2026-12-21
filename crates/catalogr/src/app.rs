@@ -1,23 +1,52 @@
 //! The window: sidebar, toolbar, and what is selected.
+use std::time::Duration;
+
+use catalogr_core::{Contents, Drive, Kind, Library, Place, Slot};
 use gpui_kit::base::VirtualListScrollHandle;
 use gpui_kit::base::input::{Input, InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, Context, Entity, FocusHandle, Focusable, FontFeatures, KeyDownEvent, KeyUpEvent, MouseButton, PromptLevel, Role, ScrollStrategy, SharedString,
-    Subscription, Toggled, Window, WindowAppearance, WindowControlArea, div, px,
+    AnyElement, Context, Entity, FocusHandle, Focusable, FontFeatures, KeyDownEvent, KeyUpEvent, MouseButton, Role, ScrollStrategy, SharedString, Subscription,
+    Task, Toggled, Window, WindowAppearance, WindowControlArea, div, px,
 };
 
-use crate::library::{CASE, DRAWER, Drive, Kind, Slot};
-use crate::parts::{TOOLBAR, button, column, heading, row};
+use crate::adding::Adding;
+use crate::edits::{Editing, Field, Target};
+use crate::parts::{Choice, TOOLBAR, button, column, ellipsis, heading, link, menu, named, primary, row, said, value_button};
 use crate::table::Line;
 use crate::theme::Theme;
 
-gpui_kit::actions!(catalogr, [Quit, About, Find, OpenDrives, OpenCase, Undo, Cancel, Up, Down, Left, Right, Rename]);
+gpui_kit::actions!(
+    catalogr,
+    [
+        Quit,
+        About,
+        Find,
+        OpenDrives,
+        OpenCase,
+        AddDrive,
+        Import,
+        Export,
+        ExportSpreadsheet,
+        Undo,
+        Redo,
+        Delete,
+        Cancel,
+        Up,
+        Down,
+        Left,
+        Right,
+        Rename,
+        Next,
+        Previous
+    ]
+);
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Screen {
     Drives,
-    Case,
+    /// The ID of the place.
+    Place(String),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -26,38 +55,35 @@ pub enum Layer {
     Underneath,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Field {
-    Name,
-    What,
-}
-
-pub struct Editing {
-    pub drive: usize,
-    pub field: Field,
-    pub input: Entity<InputState>,
-    _events: Subscription,
+/// A line at the bottom that says what just happened.
+pub struct Notice {
+    pub text: SharedString,
+    undo: bool,
+    _timer: Task<()>,
 }
 
 pub struct Catalogr {
-    pub drives: Vec<Drive>,
+    pub library: Library,
+    pub contents: Contents,
     pub screen: Screen,
     layer: Layer,
     /// The space bar is down, which shows the other layer.
     peeking: bool,
-    pub selected: Option<usize>,
+    /// The ID of a drive. It stays after the drive is deleted, so undo brings the selection back too.
+    pub selected: Option<String>,
     pub query: SharedString,
     search: Entity<InputState>,
     pub editing: Option<Editing>,
+    pub adding: Option<Adding>,
+    pub notice: Option<Notice>,
     pub browse: FocusHandle,
     pub table_scroll: VirtualListScrollHandle,
-    undo: Vec<Vec<Drive>>,
     moving_window: bool,
     _subscriptions: Vec<Subscription>,
 }
 
 impl Catalogr {
-    pub fn new(drives: Vec<Drive>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(library: Library, contents: Contents, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search"));
         let subscriptions = vec![
             cx.subscribe(&search, |this, search, event: &InputEvent, cx| {
@@ -72,21 +98,60 @@ impl Catalogr {
         ];
         let browse = cx.focus_handle();
         browse.focus(window, cx);
+        let case = contents.places.iter().find(|p| p.layout.is_some());
         Self {
-            selected: drives.iter().position(|d| d.name == "Extreme PLUS" && d.kind == Kind::Sd),
-            drives,
-            screen: Screen::Case,
+            screen: case.map_or(Screen::Drives, |case| Screen::Place(case.id.clone())),
+            library,
+            contents,
             layer: Layer::Cards,
             peeking: false,
+            selected: None,
             query: "".into(),
             search,
             editing: None,
+            adding: None,
+            notice: None,
             browse,
             table_scroll: VirtualListScrollHandle::new(),
-            undo: vec![],
             moving_window: false,
             _subscriptions: subscriptions,
         }
+    }
+
+    pub fn drive(&self, id: &str) -> Option<&Drive> {
+        self.contents.drives.iter().find(|d| d.id == id)
+    }
+
+    pub fn selected_drive(&self) -> Option<&Drive> {
+        self.drive(self.selected.as_deref()?)
+    }
+
+    pub fn is_selected(&self, drive: &Drive) -> bool {
+        self.selected.as_ref() == Some(&drive.id)
+    }
+
+    /// The place on the screen, if it is one.
+    pub fn open_place(&self) -> Option<&Place> {
+        let Screen::Place(id) = &self.screen else { return None };
+        self.contents.places.iter().find(|p| p.id == *id)
+    }
+
+    /// The card case on the screen.
+    pub fn open_case(&self) -> Option<&Place> {
+        self.open_place().filter(|p| p.layout.is_some())
+    }
+
+    /// Shows a line at the bottom for a while, with a way to take the last edit back.
+    pub fn tell(&mut self, text: impl Into<SharedString>, undo: bool, cx: &mut Context<Self>) {
+        let timer = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_secs(10)).await;
+            _ = this.update(cx, |this, cx| {
+                this.notice = None;
+                cx.notify();
+            });
+        });
+        self.notice = Some(Notice { text: text.into(), undo, _timer: timer });
+        cx.notify();
     }
 
     pub fn visible_layer(&self) -> Layer {
@@ -96,95 +161,53 @@ impl Catalogr {
         }
     }
 
-    pub fn select(&mut self, drive: Option<usize>, cx: &mut Context<Self>) {
-        self.selected = drive;
-        self.editing = None;
+    pub fn select(&mut self, drive: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.stop_editing(true, window, cx);
+        self.adding = None;
+        self.selected = Some(drive.into());
+        self.browse.focus(window, cx);
         cx.notify();
     }
 
-    fn show(&mut self, screen: Screen, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn show(&mut self, screen: Screen, window: &mut Window, cx: &mut Context<Self>) {
+        self.stop_editing(true, window, cx);
+        self.adding = None;
         self.screen = screen;
-        self.editing = None;
         self.browse.focus(window, cx);
         cx.notify();
+    }
+
+    /// Selects a drive and makes sure it is on the screen.
+    pub fn reveal(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.select(id, window, cx);
+        self.cancel_search(&Cancel, window, cx);
+        let Some(drive) = self.drive(id) else { return };
+        let (slot, here) = (drive.slot, self.open_place().is_some_and(|p| Some(&p.id) == drive.place.as_ref()));
+        if !here {
+            self.screen = Screen::Drives;
+        }
+        if let Some(slot) = slot {
+            self.layer = if slot.under > 0 { Layer::Underneath } else { Layer::Cards };
+        }
+        if let Some(at) = self.lines().iter().position(|line| matches!(line, Line::Drive(ix) if self.contents.drives[*ix].id == id)) {
+            self.table_scroll.scroll_to_item(at, ScrollStrategy::Nearest);
+        }
     }
 
     fn show_layer(&mut self, layer: Layer, cx: &mut Context<Self>) {
         self.layer = layer;
         let on_layer = |slot: Slot| (slot.under > 0) == (layer == Layer::Underneath);
-        if self.selected.and_then(|ix| self.drives[ix].slot).is_none_or(|slot| !on_layer(slot)) {
-            self.selected = self.drives.iter().position(|d| d.now_in.is_none() && d.slot.is_some_and(on_layer));
+        if self.selected_drive().and_then(|d| d.slot).is_none_or(|slot| !on_layer(slot)) {
+            let case = self.open_case().map(|p| p.id.clone());
+            self.selected = self.contents.drives.iter().find(|d| d.place == case && !d.is_out() && d.slot.is_some_and(on_layer)).map(|d| d.id.clone());
         }
         cx.notify();
     }
 
     /// The card that is physically in a slot right now.
-    pub fn present_in(&self, slot: Slot) -> Option<usize> {
-        self.drives.iter().position(|d| d.slot == Some(slot) && d.now_in.is_none())
-    }
-
-    fn remember(&mut self) {
-        self.undo.push(self.drives.clone());
-    }
-
-    /// Moves a card to a slot. A card that is already there takes the old place.
-    pub fn move_card(&mut self, drive: usize, to: Slot, cx: &mut Context<Self>) {
-        let fits = (self.drives[drive].kind == Kind::MicroSd) == (to.under > 0);
-        let from = self.drives[drive].slot;
-        if !fits || from == Some(to) {
-            return;
-        }
-        self.remember();
-        if let Some(there) = self.present_in(to) {
-            self.drives[there].slot = from;
-        }
-        self.drives[drive].slot = Some(to);
-        self.selected = Some(drive);
-        cx.notify();
-    }
-
-    pub fn edit(&mut self, drive: usize, field: Field, window: &mut Window, cx: &mut Context<Self>) {
-        let value = match field {
-            Field::Name => self.drives[drive].name.clone(),
-            Field::What => self.drives[drive].what.clone(),
-        };
-        let input = cx.new(|cx| InputState::new(window, cx).default_value(value));
-        let events = cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, cx| match event {
-            InputEvent::PressEnter { .. } => this.stop_editing(true, window, cx),
-            InputEvent::Blur => this.stop_editing(true, window, cx),
-            _ => {}
-        });
-        input.update(cx, |input, cx| {
-            input.focus(window, cx);
-            input.select_all(window, cx);
-        });
-        self.editing = Some(Editing { drive, field, input, _events: events });
-        cx.notify();
-    }
-
-    pub fn stop_editing(&mut self, save: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(editing) = self.editing.take() else { return };
-        let value: SharedString = editing.input.read(cx).value().trim().to_string().into();
-        let drive = &self.drives[editing.drive];
-        let old = if editing.field == Field::Name { &drive.name } else { &drive.what };
-        // A drive needs a name. Clearing it puts the old one back.
-        if save && *old != value && !(editing.field == Field::Name && value.is_empty()) {
-            self.remember();
-            let drive = &mut self.drives[editing.drive];
-            match editing.field {
-                Field::Name => drive.name = value,
-                Field::What => drive.what = value,
-            }
-        }
-        self.browse.focus(window, cx);
-        cx.notify();
-    }
-
-    fn undo(&mut self, _: &Undo, _: &mut Window, cx: &mut Context<Self>) {
-        if let Some(drives) = self.undo.pop() {
-            self.drives = drives;
-            cx.notify();
-        }
+    pub fn present_in(&self, slot: Slot) -> Option<&Drive> {
+        let case = &self.open_case()?.id;
+        self.contents.drives.iter().find(|d| d.slot == Some(slot) && !d.is_out() && d.place.as_ref() == Some(case))
     }
 
     fn cancel_search(&mut self, _: &Cancel, window: &mut Window, cx: &mut Context<Self>) {
@@ -195,47 +218,79 @@ impl Catalogr {
     }
 
     /// Moves the selection to the next row, or to the nearest card in that direction.
-    fn step(&mut self, dx: i32, dy: i32, cx: &mut Context<Self>) {
-        match self.screen {
-            Screen::Drives if dy != 0 => {
+    fn step(&mut self, dx: i32, dy: i32, window: &mut Window, cx: &mut Context<Self>) {
+        let mut next_drive = None;
+        match self.open_case().map(|case| case.id.clone()) {
+            None if dy != 0 => {
                 let lines = self.lines();
                 let drives: Vec<(usize, usize)> =
                     lines.iter().enumerate().filter_map(|(at, l)| if let Line::Drive(d) = l { Some((at, *d)) } else { None }).collect();
-                let now = self.selected.and_then(|s| drives.iter().position(|(_, d)| *d == s));
+                let now = drives.iter().position(|(_, d)| self.is_selected(&self.contents.drives[*d]));
                 let next = match now {
                     Some(now) => (now as i32 + dy).clamp(0, drives.len() as i32 - 1) as usize,
                     None => 0,
                 };
                 if let Some((at, drive)) = drives.get(next) {
                     self.table_scroll.scroll_to_item(*at, ScrollStrategy::Nearest);
-                    self.select(Some(*drive), cx);
+                    next_drive = Some(self.contents.drives[*drive].id.clone());
                 }
             }
-            Screen::Drives => {}
-            Screen::Case => {
-                let place = |s: Slot| (s.right as i32 * 2 + s.col as i32, s.row as i32 * 2 + (s.under == 2) as i32);
+            None => {}
+            Some(case) => {
+                let at = |s: Slot| (s.right as i32 * 2 + s.col as i32, s.row as i32 * 2 + (s.under == 2) as i32);
                 let under = self.visible_layer() == Layer::Underneath;
-                let cards = self.drives.iter().enumerate().filter(|(_, d)| d.now_in.is_none()).filter_map(|(ix, d)| Some((ix, d.slot?)));
-                let cards: Vec<_> = cards.filter(|(_, s)| (s.under > 0) == under).map(|(ix, s)| (ix, place(s))).collect();
-                let Some(&(_, (x, y))) = cards.iter().find(|(ix, _)| Some(*ix) == self.selected) else {
-                    return self.select(cards.first().map(|c| c.0), cx);
-                };
-                let ahead = |&&(_, (cx, cy)): &&(usize, (i32, i32))| if dx != 0 { (cx - x) * dx > 0 } else { (cy - y) * dy > 0 };
-                let distance = |&(_, (cx, cy)): &(usize, (i32, i32))| {
-                    let (along, across) = if dx != 0 { ((cx - x).abs(), (cy - y).abs()) } else { ((cy - y).abs(), (cx - x).abs()) };
-                    across * 3 + along
-                };
-                if let Some(&(ix, _)) = cards.iter().filter(ahead).min_by_key(|c| distance(c)) {
-                    self.select(Some(ix), cx);
+                let cards = self.contents.drives.iter().filter(|d| !d.is_out() && d.place.as_ref() == Some(&case)).filter_map(|d| Some((&d.id, d.slot?)));
+                let mut cards: Vec<_> = cards.filter(|(_, s)| (s.under > 0) == under).map(|(id, s)| (id, at(s))).collect();
+                cards.sort_by_key(|(_, (x, y))| (*y, *x));
+                next_drive = match cards.iter().find(|(id, _)| Some(*id) == self.selected.as_ref()) {
+                    None => cards.first(),
+                    Some(&(_, (x, y))) => {
+                        let ahead = |(_, (cx, cy)): &&(&String, (i32, i32))| if dx != 0 { (cx - x) * dx > 0 } else { (cy - y) * dy > 0 };
+                        cards.iter().filter(ahead).min_by_key(|(_, (cx, cy))| {
+                            let (along, across) = if dx != 0 { ((cx - x).abs(), (cy - y).abs()) } else { ((cy - y).abs(), (cx - x).abs()) };
+                            across * 3 + along
+                        })
+                    }
                 }
+                .map(|(id, _)| (*id).clone());
             }
+        }
+        if let Some(id) = next_drive {
+            self.select(&id, window, cx);
         }
     }
 
     fn sidebar(&mut self, t: &Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let count = |f: &dyn Fn(&Drive) -> bool| self.drives.iter().filter(|d| d.kind != Kind::Adapter && f(d)).count();
-        let (all, case, drawer) = (count(&|_| true), count(&|d| d.slot.is_some()), count(&|d| d.slot.is_none()));
-        let group = |name: &'static str| div().px(px(8.)).pt(px(16.)).pb(px(4.)).text_size(px(12.)).text_color(t.dim).child(name);
+        let places: Vec<_> = self.contents.places.iter().map(|p| (p.id.clone(), p.name.clone())).collect();
+        let places: Vec<_> = places
+            .into_iter()
+            .map(|(id, name)| {
+                let drives = self.contents.drives.iter().filter(|d| d.place.as_ref() == Some(&id)).count();
+                self.nav(name.into(), drives, Screen::Place(id), t, cx).into_any_element()
+            })
+            .collect();
+        let add = menu(
+            "add-place",
+            link("add-place-now", "Add a place", t).px(px(8.)).py(px(3.)),
+            vec![
+                Choice::new("Card case for 12 SD and 24 microSD", |this, window, cx| this.add_place(true, window, cx)),
+                Choice::new("Drawer, shelf or box", |this, window, cx| this.add_place(false, window, cx)),
+            ],
+            t,
+            cx,
+        );
+        let library = menu(
+            "library",
+            value_button("library-now", "Menu", "Library", t).mx(px(0.)).px(px(8.)).py(px(3.)),
+            vec![
+                Choice::new("Import\u{2026}", |this, window, cx| this.choose_import(window, cx)),
+                Choice::new("Export everything\u{2026}", |this, window, cx| this.export(false, window, cx)),
+                Choice::new("Export a spreadsheet\u{2026}", |this, window, cx| this.export(true, window, cx)),
+                Choice::new("About Catalogr", |this, window, cx| this.about(window, cx)).apart(),
+            ],
+            t,
+            cx,
+        );
         column()
             .w(px(192.))
             .h_full()
@@ -246,16 +301,19 @@ impl Catalogr {
             .px(px(10.))
             .pb(px(10.))
             .child(self.window_handle(cx).h(px(46.)).flex_none())
-            .child(self.nav("Drives", all, Some(Screen::Drives), t, cx))
-            .child(group("Kept in"))
-            .child(self.nav(CASE, case, Some(Screen::Case), t, cx))
-            .child(self.nav(DRAWER, drawer, None, t, cx))
+            .child(self.nav("Drives".into(), self.contents.drives.len(), Screen::Drives, t, cx))
+            .child(div().px(px(8.)).pt(px(16.)).pb(px(4.)).text_size(px(12.)).text_color(t.dim).child("Kept in"))
+            .child(column().id("places").min_h(px(0.)).overflow_y_scroll().children(places))
+            .child(row().child(add))
+            .child(div().flex_1())
+            .child(row().child(library))
     }
 
-    fn nav(&self, name: &'static str, count: usize, screen: Option<Screen>, t: &Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let on = screen == Some(self.screen);
+    fn nav(&self, name: SharedString, count: usize, screen: Screen, t: &Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let on = screen == self.screen;
         let ring = t.accent;
-        gpui_kit::base::Button::new(name)
+        let id = if let Screen::Place(id) = &screen { named("place", id) } else { "drives".into() };
+        gpui_kit::base::Button::new(id)
             .flex()
             .justify_between()
             .items_center()
@@ -270,8 +328,8 @@ impl Catalogr {
             .selected(on)
             .aria_selected(on)
             .accessibility_label(format!("{name}, {count}"))
-            .when_some(screen, |el, screen| el.on_click(cx.listener(move |this, _, window, cx| this.show(screen, window, cx))))
-            .child(name)
+            .on_click(cx.listener(move |this, _, window, cx| this.show(screen.clone(), window, cx)))
+            .child(ellipsis(name))
             .child(div().text_size(px(12.)).text_color(t.dim).child(count.to_string()))
     }
 
@@ -295,15 +353,26 @@ impl Catalogr {
     }
 
     fn toolbar(&mut self, t: &Theme, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let title = if self.screen == Screen::Case { CASE } else { "Drives" };
+        let title: AnyElement = match self.open_place().map(|p| (p.id.clone(), p.name.clone())) {
+            Some((id, name)) => self.place_title(id, name, t, cx),
+            None => heading("Drives").text_size(px(15.)).into_any_element(),
+        };
+        let adding = if self.open_case().is_none() {
+            self.selected_drive().map_or(Kind::HardDrive, |d| d.kind)
+        } else if self.visible_layer() == Layer::Underneath {
+            Kind::MicroSd
+        } else {
+            Kind::Sd
+        };
         let searching = self.search.read(cx).focus_handle(cx).is_focused(window);
         row()
             .h(TOOLBAR)
             .flex_none()
             .gap(px(10.))
             .px(px(16.))
-            .child(self.window_handle(cx).flex_1().h_full().flex().items_center().child(heading(title).text_size(px(15.))))
-            .when(self.screen == Screen::Case, |el| {
+            .child(row().min_w(px(0.)).child(title))
+            .child(self.window_handle(cx).flex_1().h_full())
+            .when(self.open_case().is_some(), |el| {
                 let now = self.visible_layer();
                 let part = |label: &'static str, layer: Layer| {
                     gpui_kit::base::Button::new(label)
@@ -337,6 +406,7 @@ impl Catalogr {
                     .key_context("Search")
                     .on_action(cx.listener(Self::cancel_search))
                     .w(px(176.))
+                    .min_w(px(96.))
                     .px(px(9.))
                     .py(px(3.))
                     .rounded(px(6.))
@@ -345,17 +415,97 @@ impl Catalogr {
                     .bg(t.field)
                     .child(Input::new(&self.search)),
             )
-            .when(self.screen == Screen::Drives, |el| el.child(button("add", "Add drive", t)))
+            .child(button("add", "Add", t).on_click(cx.listener(move |this, _, window, cx| this.start_adding(adding, None, window, cx))))
+    }
+
+    /// The name of a place, with what can be done to it.
+    fn place_title(&mut self, id: String, name: String, t: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let target = Target::Place(id.clone());
+        if let Some(editing) = self.editing.as_ref().filter(|e| e.target == target) {
+            return div().w(px(160.)).child(self.field_box(&editing.input, t, cx)).into_any_element();
+        }
+        menu(
+            "place-title",
+            value_button("place-title-now", "Place", name, t).text_size(px(15.)).font_weight(gpui_kit::FontWeight::SEMIBOLD),
+            vec![
+                Choice::new("Rename", move |this, window, cx| this.edit(target.clone(), window, cx)),
+                Choice::new("Delete this place", move |this, _, cx| this.delete_place(&id, cx)),
+            ],
+            t,
+            cx,
+        )
+        .into_any_element()
+    }
+
+    /// The text field that takes the place of a value while it is edited.
+    pub fn field_box(&self, input: &Entity<InputState>, t: &Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        div()
+            .key_context("Edit")
+            .on_action(cx.listener(|this, _: &Cancel, window, cx| this.stop_editing(false, window, cx)))
+            .mx(px(-6.))
+            .px(px(5.))
+            .rounded(px(4.))
+            .border_1()
+            .border_color(t.accent)
+            .bg(t.field)
+            .text_color(t.text)
+            .child(Input::new(input))
+    }
+
+    /// What is shown instead of an empty library.
+    fn welcome(&self, t: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        column()
+            .flex_1()
+            .items_center()
+            .justify_center()
+            .gap(px(12.))
+            .pb(px(60.))
+            .child(heading("No drives yet").text_size(px(15.)))
+            .child(
+                div()
+                    .max_w(px(300.))
+                    .text_center()
+                    .text_color(t.dim)
+                    .child(said("welcome", "Add your hard drives, USB sticks and memory cards one by one, or import a library from another computer.")),
+            )
+            .child(
+                row()
+                    .gap(px(8.))
+                    .child(primary("first", "Add a drive", t).on_click(cx.listener(|this, _, window, cx| this.start_adding(Kind::HardDrive, None, window, cx))))
+                    .child(button("import", "Import\u{2026}", t).on_click(cx.listener(|this, _, window, cx| this.choose_import(window, cx)))),
+            )
+            .into_any_element()
+    }
+
+    fn notice(&self, t: &Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let notice = self.notice.as_ref()?;
+        let line = row()
+            .id("notice")
+            .role(Role::Status)
+            .aria_label(notice.text.clone())
+            .flex_none()
+            .items_start()
+            .gap(px(12.))
+            .px(px(16.))
+            .py(px(8.))
+            .border_t_1()
+            .border_color(t.line)
+            .child(div().min_w(px(0.)).child(notice.text.clone()))
+            .when(notice.undo, |el| el.child(link("undo", "Undo", t).on_click(cx.listener(|this, _, _, cx| this.step_back(true, cx)))));
+        Some(line.into_any_element())
     }
 }
 
 impl Render for Catalogr {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = Theme::of(appearance(window));
-        let content: AnyElement = match self.screen {
-            Screen::Case => self.render_case(&t, window, cx),
-            Screen::Drives => self.render_table(&t, cx),
+        let content = match &self.screen {
+            Screen::Drives if self.contents.drives.is_empty() => self.welcome(&t, cx),
+            _ if self.open_case().is_some() => self.render_case(&t, window, cx),
+            _ => self.render_table(&t, cx),
         };
+        let label: SharedString = self.open_place().map_or("Drives".into(), |p| p.name.clone().into());
+        let notice = self.notice(&t, cx);
         row()
             .items_stretch()
             .size_full()
@@ -367,46 +517,67 @@ impl Render for Catalogr {
             .key_context("Catalogr")
             .on_action(cx.listener(|this, _: &Find, window, cx| this.search.update(cx, |search, cx| search.focus(window, cx))))
             .on_action(cx.listener(|this, _: &OpenDrives, window, cx| this.show(Screen::Drives, window, cx)))
-            .on_action(cx.listener(|this, _: &OpenCase, window, cx| this.show(Screen::Case, window, cx)))
-            .on_action(cx.listener(Self::undo))
-            .on_action(cx.listener(|_, _: &About, window, cx| {
-                let version = concat!("Version ", env!("CARGO_PKG_VERSION"));
-                drop(window.prompt(PromptLevel::Info, "Catalogr", Some(version), &["OK"], cx));
+            .on_action(cx.listener(|this, _: &OpenCase, window, cx| {
+                if let Some(place) = this.contents.places.iter().find(|p| p.layout.is_some()).or(this.contents.places.first()) {
+                    this.show(Screen::Place(place.id.clone()), window, cx);
+                }
             }))
+            .on_action(cx.listener(|this, _: &AddDrive, window, cx| {
+                let kind = this.selected_drive().map_or(Kind::HardDrive, |d| d.kind);
+                this.start_adding(kind, None, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &Import, window, cx| this.choose_import(window, cx)))
+            .on_action(cx.listener(|this, _: &Export, window, cx| this.export(false, window, cx)))
+            .on_action(cx.listener(|this, _: &ExportSpreadsheet, window, cx| this.export(true, window, cx)))
+            .on_action(cx.listener(|this, _: &Undo, _, cx| this.step_back(true, cx)))
+            .on_action(cx.listener(|this, _: &Redo, _, cx| this.step_back(false, cx)))
+            .on_action(|_: &Next, window, cx| window.focus_next(cx))
+            .on_action(|_: &Previous, window, cx| window.focus_prev(cx))
+            .on_action(cx.listener(|this, _: &About, window, cx| this.about(window, cx)))
             .child(self.sidebar(&t, cx))
             .child(
-                column().flex_1().min_w(px(0.)).child(self.toolbar(&t, window, cx)).child(
-                    column()
-                        .id("content")
-                        .role(Role::Group)
-                        .aria_label(if self.screen == Screen::Case { CASE } else { "Drives" })
-                        .flex_1()
-                        .min_h(px(0.))
-                        .track_focus(&self.browse)
-                        .key_context("Browse")
-                        .on_action(cx.listener(|this, _: &Up, _, cx| this.step(0, -1, cx)))
-                        .on_action(cx.listener(|this, _: &Down, _, cx| this.step(0, 1, cx)))
-                        .on_action(cx.listener(|this, _: &Left, _, cx| this.step(-1, 0, cx)))
-                        .on_action(cx.listener(|this, _: &Right, _, cx| this.step(1, 0, cx)))
-                        .on_action(cx.listener(|this, _: &Rename, window, cx| {
-                            if let Some(drive) = this.selected {
-                                this.edit(drive, Field::Name, window, cx);
-                            }
-                        }))
-                        .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
-                            if event.keystroke.key == "space" && !this.peeking && this.screen == Screen::Case {
-                                this.peeking = true;
-                                cx.notify();
-                            }
-                        }))
-                        .on_key_up(cx.listener(|this, event: &KeyUpEvent, _, cx| {
-                            if event.keystroke.key == "space" && this.peeking {
-                                this.peeking = false;
-                                cx.notify();
-                            }
-                        }))
-                        .child(content),
-                ),
+                column()
+                    .flex_1()
+                    .min_w(px(0.))
+                    .child(self.toolbar(&t, window, cx))
+                    .child(
+                        column()
+                            .id("content")
+                            .role(Role::Group)
+                            .aria_label(label)
+                            .flex_1()
+                            .min_h(px(0.))
+                            .track_focus(&self.browse)
+                            .key_context("Browse")
+                            .on_action(cx.listener(|this, _: &Up, window, cx| this.step(0, -1, window, cx)))
+                            .on_action(cx.listener(|this, _: &Down, window, cx| this.step(0, 1, window, cx)))
+                            .on_action(cx.listener(|this, _: &Left, window, cx| this.step(-1, 0, window, cx)))
+                            .on_action(cx.listener(|this, _: &Right, window, cx| this.step(1, 0, window, cx)))
+                            .on_action(cx.listener(|this, _: &Rename, window, cx| {
+                                if let Some(drive) = this.selected.clone() {
+                                    this.edit(Target::Drive(drive, Field::Name), window, cx);
+                                }
+                            }))
+                            .on_action(cx.listener(|this, _: &Delete, _, cx| {
+                                if let Some(drive) = this.selected.clone() {
+                                    this.delete_drive(&drive, cx);
+                                }
+                            }))
+                            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                                if event.keystroke.key == "space" && !this.peeking && this.open_case().is_some() {
+                                    this.peeking = true;
+                                    cx.notify();
+                                }
+                            }))
+                            .on_key_up(cx.listener(|this, event: &KeyUpEvent, _, cx| {
+                                if event.keystroke.key == "space" && this.peeking {
+                                    this.peeking = false;
+                                    cx.notify();
+                                }
+                            }))
+                            .child(content),
+                    )
+                    .children(notice),
             )
             .child(self.render_details(&t, window, cx))
     }

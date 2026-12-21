@@ -7,10 +7,11 @@ macro_rules! command {
     };
 }
 
+mod adding;
 mod app;
 mod case;
 mod details;
-mod library;
+mod edits;
 mod parts;
 mod pictures;
 mod table;
@@ -18,18 +19,104 @@ mod table;
 mod tests;
 mod theme;
 
-use app::{About, Cancel, Catalogr, Down, Find, Left, OpenCase, OpenDrives, Quit, Rename, Right, Undo, Up};
+use std::path::PathBuf;
+
+use anyhow::{Context as _, Result, bail};
+use app::{
+    About, AddDrive, Cancel, Catalogr, Delete, Down, Export, ExportSpreadsheet, Find, Import, Left, Next, OpenCase, OpenDrives, Previous, Quit, Redo, Rename,
+    Right, Undo, Up,
+};
+use catalogr_core::Library;
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Bounds, KeyBinding, Menu, MenuItem, TitlebarOptions, WindowBounds, WindowOptions, point, px, size};
+use gpui_kit::{App, Bounds, Context, KeyBinding, Menu, MenuItem, TitlebarOptions, Window, WindowBounds, WindowOptions, div, point, px, size};
+
+const HELP: &str = "A library of your hard drives, USB sticks and memory cards.
+
+Usage: catalogr [options]
+
+  --library <folder>  Open the library in this folder
+  --import <file>     Import a library.json that Catalogr exported, then quit
+  --version           Print the version
+  --help              Print this help";
+
+#[derive(Default)]
+struct Options {
+    library: Option<PathBuf>,
+    import: Option<PathBuf>,
+}
+
+impl Options {
+    fn library(&self) -> Result<Library> {
+        let folder = match &self.library {
+            Some(folder) => folder.clone(),
+            None => dirs::data_dir().context("this system has no folder for app data")?.join("Catalogr"),
+        };
+        Library::open(&folder)
+    }
+}
+
+fn options(mut args: impl Iterator<Item = String>) -> Result<Options> {
+    let mut options = Options::default();
+    while let Some(arg) = args.next() {
+        let target = match &*arg {
+            "--library" => &mut options.library,
+            "--import" => &mut options.import,
+            _ if arg.starts_with("-psn_") => continue, // Older versions of macOS add this when an app is opened.
+            _ => bail!("there is no option '{arg}'\n\n{HELP}"),
+        };
+        *target = Some(args.next().with_context(|| format!("{arg} needs a path after it"))?.into());
+    }
+    Ok(options)
+}
 
 fn main() {
-    if std::env::args().nth(1).is_some_and(|arg| arg == "--version") {
-        println!("catalogr {}", env!("CARGO_PKG_VERSION"));
-        return;
+    match std::env::args().nth(1).as_deref() {
+        Some("--version") => return println!("catalogr {}", env!("CARGO_PKG_VERSION")),
+        Some("--help") => return println!("{HELP}"),
+        _ => {}
     }
-    gpui_kit::application().run(|cx| {
+    let run = || -> Result<Options> {
+        let options = options(std::env::args().skip(1))?;
+        if let Some(file) = &options.import {
+            let imported = options.library()?.import(file)?;
+            println!("Imported {}, {} already here.", edits::count(imported.drives), imported.already_here);
+        }
+        Ok(options)
+    };
+    match run() {
+        Ok(options) if options.import.is_some() => {}
+        Ok(options) => open(options.library().and_then(|library| Ok((library.contents()?, library)))),
+        Err(error) => {
+            eprintln!("Catalogr: {error:#}");
+            std::process::exit(1);
+        }
+    }
+}
+
+/// Shown when the library can't be opened, since there is nothing else to show.
+struct Stuck(String);
+
+impl Render for Stuck {
+    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let t = theme::Theme::of(window.appearance());
+        parts::column()
+            .size_full()
+            .items_center()
+            .justify_center()
+            .gap(px(8.))
+            .bg(t.bg)
+            .text_color(t.text)
+            .text_size(px(13.))
+            .child(parts::heading("The library can't be opened").text_size(px(15.)))
+            .child(div().max_w(px(480.)).text_center().child(parts::said("why", self.0.clone())))
+    }
+}
+
+fn open(library: Result<(catalogr_core::Contents, Library)>) {
+    gpui_kit::application().run(move |cx| {
         gpui_kit::base::init(cx);
-        cx.set_global(pictures::Pictures::default());
+        let folder = library.as_ref().map(|(_, library)| library.folder().join("pictures"));
+        cx.set_global(pictures::Pictures::new(folder.unwrap_or_default()));
         cx.on_action(|_: &Quit, cx: &mut App| cx.quit());
         cx.on_window_closed(|cx, _| cx.quit()).detach();
         cx.bind_keys([
@@ -37,7 +124,16 @@ fn main() {
             KeyBinding::new(command!("f"), Find, Some("Catalogr")),
             KeyBinding::new(command!("1"), OpenDrives, Some("Catalogr")),
             KeyBinding::new(command!("2"), OpenCase, Some("Catalogr")),
+            KeyBinding::new(command!("n"), AddDrive, Some("Catalogr")),
             KeyBinding::new(command!("z"), Undo, Some("Catalogr")),
+            KeyBinding::new(command!("shift-z"), Redo, Some("Catalogr")),
+            KeyBinding::new("tab", Next, Some("Catalogr")),
+            KeyBinding::new("shift-tab", Previous, Some("Catalogr")),
+            // An open menu. The name comes from gpui-base.
+            KeyBinding::new("down", Next, Some("PopoverContent")),
+            KeyBinding::new("up", Previous, Some("PopoverContent")),
+            KeyBinding::new("escape", Cancel, Some("Adding")),
+            KeyBinding::new(if cfg!(target_os = "macos") { "cmd-backspace" } else { "delete" }, Delete, Some("Browse")),
             KeyBinding::new("escape", Cancel, Some("Search")),
             KeyBinding::new("escape", Cancel, Some("Edit")),
             KeyBinding::new("up", Up, Some("Browse")),
@@ -48,13 +144,27 @@ fn main() {
         ]);
         cx.set_menus([
             Menu::new("Catalogr").items([MenuItem::action("About Catalogr", About), MenuItem::separator(), MenuItem::action("Quit Catalogr", Quit)]),
-            Menu::new("Edit").items([MenuItem::action("Undo", Undo), MenuItem::separator(), MenuItem::action("Find", Find)]),
+            Menu::new("File").items([
+                MenuItem::action("Add a drive", AddDrive),
+                MenuItem::separator(),
+                MenuItem::action("Import\u{2026}", Import),
+                MenuItem::action("Export everything\u{2026}", Export),
+                MenuItem::action("Export a spreadsheet\u{2026}", ExportSpreadsheet),
+            ]),
+            Menu::new("Edit").items([
+                MenuItem::action("Undo", Undo),
+                MenuItem::action("Redo", Redo),
+                MenuItem::separator(),
+                MenuItem::action("Delete", Delete),
+                MenuItem::separator(),
+                MenuItem::action("Find", Find),
+            ]),
             Menu::new("View").items([MenuItem::action("Drives", OpenDrives), MenuItem::action("Card case", OpenCase)]),
         ]);
 
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1080.), px(700.)), cx))),
-            window_min_size: Some(size(px(960.), px(600.))),
+            window_min_size: Some(size(px(1000.), px(600.))),
             titlebar: Some(TitlebarOptions {
                 title: Some("Catalogr".into()),
                 // Windows would lose its minimise, maximise and close buttons with the bar.
@@ -64,24 +174,22 @@ fn main() {
             app_id: Some("catalogr".into()), // Matches the .desktop file, so Linux finds the icon.
             ..Default::default()
         };
-        let window = gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| Catalogr::new(drives(), window, cx)));
-        cx.spawn(async move |_| {
-            // Without this the app would keep running with nothing on the screen.
-            if let Err(error) = window.await {
-                eprintln!("Catalogr can't open its window: {error:#}");
-                std::process::exit(1);
-            }
-        })
-        .detach();
+        match library {
+            Ok((contents, library)) => show(options, cx, |window, cx| Catalogr::new(library, contents, window, cx)),
+            Err(error) => show(options, cx, move |_, _| Stuck(format!("{error:#}."))),
+        }
         cx.activate(true);
     });
 }
 
-/// The sample library, repeated when CATALOGR_TEST_ROWS asks for a bigger one.
-fn drives() -> Vec<library::Drive> {
-    let sample = library::sample();
-    let wanted = std::env::var("CATALOGR_TEST_ROWS").ok().and_then(|n| n.parse().ok()).unwrap_or(0);
-    let extra = sample.iter().cycle().take(usize::saturating_sub(wanted, sample.len())).map(|d| library::Drive { slot: None, ..d.clone() });
-    let extra: Vec<_> = extra.collect();
-    sample.into_iter().chain(extra).collect()
+fn show<V: Render>(options: WindowOptions, cx: &mut App, view: impl FnOnce(&mut Window, &mut Context<V>) -> V + 'static) {
+    let window = gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| view(window, cx)));
+    cx.spawn(async move |_| {
+        // Without this the app would keep running with nothing on the screen.
+        if let Err(error) = window.await {
+            eprintln!("Catalogr can't open its window: {error:#}");
+            std::process::exit(1);
+        }
+    })
+    .detach();
 }

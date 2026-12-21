@@ -10,11 +10,13 @@ pub struct Theme {
     pub text: Hsla,
     pub dim: Hsla,
     pub accent: Hsla,
+    pub on_accent: Hsla,
     pub selection: Hsla,
     pub warn: Hsla,
     pub button: Hsla,
     pub button_line: Hsla,
     pub field: Hsla,
+    pub menu: Hsla,
     pub shape: Hsla,
     pub shape_line: Hsla,
     pub shell: Hsla,
@@ -28,6 +30,7 @@ impl Foam {
     pub const GASKET: u32 = 0xaeb0ae;
     pub const RECESS: u32 = 0x141415;
     pub const RECESS_LINE: u32 = 0x323335;
+    pub const CHIP: u32 = 0x36383b;
     pub const TEXT: u32 = 0xc9cbce;
     pub const DIM: u32 = 0x9b9ea2;
     pub const RING: u32 = 0x58a0ff;
@@ -50,11 +53,13 @@ impl Theme {
             text: c(0x1d1f22),
             dim: c(0x5a6067),
             accent: c(0x0a60d0),
+            on_accent: c(0xffffff),
             selection: c(0xdce8f8),
             warn: c(0x9a3b12),
             button: c(0xffffff),
             button_line: c(0xc9ccd1),
             field: c(0xffffff),
+            menu: c(0xffffff),
             shape: c(0xd5d8dc),
             shape_line: c(0xa9aeb5),
             shell: c(0x3a3d41),
@@ -72,11 +77,13 @@ impl Theme {
             text: c(0xe7e8ea),
             dim: c(0xa5aab0),
             accent: c(0x3d8bf2),
+            on_accent: c(0x07111d),
             selection: c(0x26405f),
             warn: c(0xf0a07c),
             button: c(0x303236),
             button_line: c(0x46494e),
             field: c(0x131415),
+            menu: c(0x2a2c30),
             shape: c(0x3c3f44),
             shape_line: c(0x5b6067),
             shell: c(0x45484d),

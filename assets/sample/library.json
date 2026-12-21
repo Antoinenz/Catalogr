@@ -1,0 +1,335 @@
+{
+  "catalogr": 1,
+  "places": [
+    {
+      "name": "Card case",
+      "card_case": true
+    },
+    {
+      "name": "Desk drawer"
+    }
+  ],
+  "drives": [
+    {
+      "id": "transcend-16",
+      "name": "Transcend",
+      "kind": "sd",
+      "size": "16 GB",
+      "description": "Empty",
+      "place": "Card case",
+      "slot": "L1a",
+      "picture": "../../docs/plan/mockups/cards/transcend-16.png",
+      "history": [
+        {
+          "date": "2026-12-02",
+          "kind": "checked"
+        }
+      ]
+    },
+    {
+      "id": "transcend-4",
+      "name": "Transcend",
+      "kind": "sd",
+      "size": "4 GB",
+      "description": "Empty",
+      "place": "Card case",
+      "slot": "L1b",
+      "picture": "../../docs/plan/mockups/cards/transcend-4.png",
+      "history": [
+        {
+          "date": "2026-12-02",
+          "kind": "checked"
+        }
+      ]
+    },
+    {
+      "id": "toshiba-512",
+      "name": "Toshiba",
+      "kind": "sd",
+      "size": "512 MB",
+      "description": "Old music",
+      "place": "Card case",
+      "slot": "L2a",
+      "picture": "../../docs/plan/mockups/cards/toshiba-512.png",
+      "history": [
+        {
+          "date": "2024",
+          "kind": "checked"
+        }
+      ]
+    },
+    {
+      "id": "sandisk-256",
+      "name": "SanDisk",
+      "kind": "sd",
+      "size": "256 MB",
+      "description": "Old photos",
+      "place": "Card case",
+      "slot": "L2b",
+      "picture": "../../docs/plan/mockups/cards/sandisk-256.png",
+      "history": [
+        {
+          "date": "2024",
+          "kind": "checked"
+        }
+      ]
+    },
+    {
+      "id": "raspberry-adapter",
+      "name": "Raspberry Pi adapter",
+      "kind": "adapter",
+      "description": "Adapter",
+      "place": "Card case",
+      "slot": "L3a",
+      "picture": "../../docs/plan/mockups/cards/raspberry-adapter.png"
+    },
+    {
+      "id": "samsung-adapter",
+      "name": "Samsung adapter",
+      "kind": "adapter",
+      "description": "Adapter",
+      "place": "Card case",
+      "slot": "L3b",
+      "picture": "../../docs/plan/mockups/cards/samsung-adapter.png"
+    },
+    {
+      "id": "extreme-plus-32",
+      "name": "Extreme PLUS",
+      "kind": "sd",
+      "size": "32 GB",
+      "description": "Camera",
+      "place": "Card case",
+      "slot": "R1a",
+      "picture": "../../docs/plan/mockups/cards/extreme-plus-32.png",
+      "history": [
+        {
+          "date": "2026-12-14",
+          "kind": "checked",
+          "note": "On the MacBook. 212 new photos."
+        },
+        {
+          "date": "2026-10-03",
+          "kind": "formatted",
+          "note": "In the camera."
+        },
+        {
+          "date": "2026-10-01",
+          "kind": "checked",
+          "note": "On the studio PC."
+        }
+      ]
+    },
+    {
+      "id": "ultra-32",
+      "name": "Ultra",
+      "kind": "sd",
+      "size": "32 GB",
+      "description": "Camera spare",
+      "place": "Card case",
+      "slot": "R1b",
+      "picture": "../../docs/plan/mockups/cards/ultra-32.png",
+      "history": [
+        {
+          "date": "2026-12-14",
+          "kind": "checked"
+        }
+      ]
+    },
+    {
+      "id": "no-brand-8",
+      "name": "No brand",
+      "kind": "microsd",
+      "size": "8 GB",
+      "place": "Card case",
+      "slot": "L2a.1",
+      "picture": "../../docs/plan/mockups/cards/micro-no-brand-8.png",
+      "state": "doesnt-mount"
+    },
+    {
+      "id": "apacer-16",
+      "name": "Apacer",
+      "kind": "microsd",
+      "size": "16 GB",
+      "place": "Card case",
+      "slot": "L2a.2",
+      "picture": "../../docs/plan/mockups/cards/micro-apacer-16.png",
+      "state": "doesnt-mount"
+    },
+    {
+      "id": "extreme-pro-64",
+      "name": "Extreme PRO",
+      "kind": "microsd",
+      "size": "64 GB",
+      "description": "Dashcam",
+      "place": "Card case",
+      "slot": "L2b.1",
+      "picture": "../../docs/plan/mockups/cards/micro-extreme-pro-64.png",
+      "history": [
+        {
+          "date": "2026-03",
+          "kind": "checked"
+        }
+      ]
+    },
+    {
+      "id": "ultra-micro-32",
+      "name": "Ultra",
+      "kind": "microsd",
+      "size": "32 GB",
+      "description": "Pi backup",
+      "place": "Card case",
+      "slot": "L3a.1",
+      "picture": "../../docs/plan/mockups/cards/micro-ultra-32.png",
+      "history": [
+        {
+          "date": "2026-08",
+          "kind": "checked"
+        }
+      ]
+    },
+    {
+      "id": "extreme-plus-128",
+      "name": "Extreme PLUS",
+      "kind": "microsd",
+      "size": "128 GB",
+      "description": "Archive",
+      "place": "Card case",
+      "slot": "L3a.2",
+      "picture": "../../docs/plan/mockups/cards/micro-extreme-plus-128.png",
+      "history": [
+        {
+          "date": "2026-08-27",
+          "kind": "checked"
+        },
+        {
+          "date": "2026-08-26",
+          "kind": "formatted",
+          "note": "From FAT32 to exFAT."
+        },
+        {
+          "date": "2026-08-26",
+          "kind": "added"
+        }
+      ]
+    },
+    {
+      "id": "evo-plus-64",
+      "name": "EVO+",
+      "kind": "microsd",
+      "size": "64 GB",
+      "description": "Pi backup",
+      "place": "Card case",
+      "slot": "L3b.1",
+      "picture": "../../docs/plan/mockups/cards/micro-samsung-64.png",
+      "history": [
+        {
+          "date": "2026-08",
+          "kind": "checked"
+        }
+      ]
+    },
+    {
+      "id": "evo-128",
+      "name": "EVO",
+      "kind": "microsd",
+      "size": "128 GB",
+      "description": "Empty",
+      "place": "Card case",
+      "slot": "R2a.1",
+      "now_in": "camera",
+      "history": [
+        {
+          "date": "2026-11",
+          "kind": "checked"
+        }
+      ]
+    },
+    {
+      "id": "extreme-64",
+      "name": "Extreme",
+      "kind": "microsd",
+      "size": "64 GB",
+      "description": "Pi boot card",
+      "place": "Card case",
+      "slot": "R2a.2",
+      "now_in": "the Pi",
+      "history": [
+        {
+          "date": "2026-10-03",
+          "kind": "checked"
+        }
+      ]
+    },
+    {
+      "id": "otis",
+      "name": "Otis",
+      "kind": "hard-drive",
+      "size": "1 TB",
+      "description": "Video projects",
+      "place": "Desk drawer",
+      "serial": "WX41A60K1234",
+      "notes": "The cable is in the same drawer.",
+      "history": [
+        {
+          "date": "2026-12-21",
+          "kind": "checked",
+          "note": "On the MacBook. 612 GB used."
+        },
+        {
+          "date": "2026-06-09",
+          "kind": "formatted",
+          "note": "From exFAT to Mac OS Extended."
+        },
+        {
+          "date": "2026-06-08",
+          "kind": "added"
+        }
+      ]
+    },
+    {
+      "id": "mabel",
+      "name": "Mabel",
+      "kind": "usb-stick",
+      "size": "64 GB",
+      "description": "Installers",
+      "place": "Desk drawer",
+      "history": [
+        {
+          "date": "2026-11",
+          "kind": "checked"
+        }
+      ]
+    },
+    {
+      "id": "ines",
+      "name": "Ines",
+      "kind": "usb-stick",
+      "size": "32 GB",
+      "description": "School",
+      "place": "Desk drawer",
+      "history": [
+        {
+          "date": "2026-06",
+          "kind": "checked"
+        }
+      ]
+    },
+    {
+      "id": "bruno",
+      "name": "Bruno",
+      "kind": "usb-stick",
+      "place": "Desk drawer"
+    },
+    {
+      "id": "pearl",
+      "name": "Pearl",
+      "kind": "usb-stick",
+      "place": "Desk drawer"
+    }
+  ],
+  "saved_names": [
+    "Hugo",
+    "Nora",
+    "Wilma"
+  ]
+}

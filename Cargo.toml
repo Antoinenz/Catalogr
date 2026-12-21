@@ -10,6 +10,8 @@ repository = "https://github.com/Antoinenz/Catalogr"
 authors = ["Antoine Rossi"]
 
 [workspace.dependencies]
+anyhow = "1"
+catalogr-core = { path = "crates/catalogr-core" }
 gpui-kit = { version = "=1.1.0", default-features = false, features = ["gpui-pre", "x11"] }
 
 [profile.dev]

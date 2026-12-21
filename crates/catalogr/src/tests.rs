@@ -1,24 +1,54 @@
+use std::path::Path;
+
+use catalogr_core::{EventKind, Kind, Library, Slot};
 use gpui_kit::prelude::*;
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{AnyWindowHandle, App, Entity, KeyBinding, TestAppContext, Window, point, px};
+use gpui_kit::{AnyWindowHandle, App, ElementId, Entity, KeyBinding, TestAppContext, Window, point, px};
+use tempfile::TempDir;
 
-use crate::app::{Catalogr, Down, Field, Layer, Right, Screen, Undo};
-use crate::library::{Slot, sample};
+use crate::app::{Cancel, Catalogr, Delete, Down, Layer, Next, Right, Screen, Undo};
+use crate::edits::{Field, Target};
+use crate::parts::named;
 use crate::pictures::Pictures;
 
-fn open(cx: &mut TestAppContext) -> (AnyWindowHandle, Entity<Catalogr>) {
+struct Open {
+    window: AnyWindowHandle,
+    app: Entity<Catalogr>,
+    folder: TempDir,
+}
+
+/// A window with the sample library, or with an empty one.
+fn open_with(cx: &mut TestAppContext, sample: bool) -> Open {
+    let folder = tempfile::tempdir().unwrap();
+    let mut library = Library::open(folder.path()).unwrap();
+    if sample {
+        library.import(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/sample/library.json")).unwrap();
+    }
     cx.update(|cx| {
         gpui_kit::base::init(cx);
-        cx.set_global(Pictures::default());
+        cx.set_global(Pictures::new(folder.path().join("pictures")));
         cx.bind_keys([
             KeyBinding::new(command!("z"), Undo, Some("Catalogr")),
+            KeyBinding::new("tab", Next, Some("Catalogr")),
             KeyBinding::new("down", Down, Some("Browse")),
             KeyBinding::new("right", Right, Some("Browse")),
+            KeyBinding::new("delete", Delete, Some("Browse")),
+            KeyBinding::new("escape", Cancel, Some("Edit")),
         ]);
     });
-    let handle = cx.add_window(|window, cx| Catalogr::new(sample(), window, cx));
-    let view = handle.root(cx).unwrap();
-    (handle.into(), view)
+    let contents = library.contents().unwrap();
+    let handle = cx.add_window(|window, cx| Catalogr::new(library, contents, window, cx));
+    let app = handle.root(cx).unwrap();
+    Open { window: handle.into(), app, folder }
+}
+
+fn open(cx: &mut TestAppContext) -> (AnyWindowHandle, Entity<Catalogr>, TempDir) {
+    let Open { window, app, folder } = open_with(cx, true);
+    (window, app, folder)
+}
+
+fn card(id: &str) -> ElementId {
+    named("card", id)
 }
 
 fn with<R>(cx: &mut TestAppContext, handle: AnyWindowHandle, f: impl FnOnce(&mut Window, &mut App) -> R) -> R {
@@ -29,75 +59,190 @@ fn with<R>(cx: &mut TestAppContext, handle: AnyWindowHandle, f: impl FnOnce(&mut
     .unwrap()
 }
 
+fn slot_of(app: &Entity<Catalogr>, id: &str, cx: &TestAppContext) -> String {
+    app.read_with(cx, |app, _| app.drive(id).unwrap().slot.map(Slot::code).unwrap_or_default())
+}
+
+/// Types into the field that is open and presses Enter.
+fn enter(cx: &mut TestAppContext, window: AnyWindowHandle, text: &str) {
+    with(cx, window, |window, cx| window.input(text, cx));
+    with(cx, window, |window, cx| window.press("enter", cx));
+}
+
 #[gpui_kit::test]
 fn cards_swap_places_and_undo_puts_them_back(cx: &mut TestAppContext) {
-    let (window, app) = open(cx);
-    let (a, b) = (Slot::new(false, 0, 0, 0), Slot::new(false, 0, 1, 0));
-    let (first, second) = app.read_with(cx, |app, _| (app.present_in(a).unwrap(), app.present_in(b).unwrap()));
-    app.update(cx, |app, cx| app.move_card(first, b, cx));
-    app.read_with(cx, |app, _| {
-        assert_eq!(app.present_in(b), Some(first));
-        assert_eq!(app.present_in(a), Some(second));
-    });
+    let (window, app, _folder) = open(cx);
+    app.update(cx, |app, cx| app.move_card("transcend-16", Slot::parse("L1b").unwrap(), cx));
+    assert_eq!((slot_of(&app, "transcend-16", cx), slot_of(&app, "transcend-4", cx)), ("L1b".into(), "L1a".into()));
     with(cx, window, |window, cx| window.press(command!("z"), cx));
-    app.read_with(cx, |app, _| assert_eq!(app.present_in(a), Some(first)));
+    assert_eq!((slot_of(&app, "transcend-16", cx), slot_of(&app, "transcend-4", cx)), ("L1a".into(), "L1b".into()));
 }
 
 #[gpui_kit::test]
 fn shortcuts_still_work_after_dragging_a_card(cx: &mut TestAppContext) {
-    let (window, app) = open(cx);
-    let (from, to) = (Slot::new(true, 0, 1, 0), Slot::new(true, 1, 1, 0));
-    let card = app.read_with(cx, |app, _| app.present_in(from).unwrap());
+    let (window, app, _folder) = open(cx);
     with(cx, window, |window, cx| {
-        window.click(("card", card), cx);
-        let bounds = window.find(("card", card)).bounds();
+        window.click(card("ultra-32"), cx);
+        let bounds = window.find(card("ultra-32")).bounds();
         let one_row_down = bounds.center() + point(px(0.), bounds.size.height * 1.2);
         window.drag(bounds.center(), one_row_down, cx);
     });
-    app.read_with(cx, |app, _| assert_eq!(app.present_in(to), Some(card)));
+    assert_eq!(slot_of(&app, "ultra-32", cx), "R2b");
     with(cx, window, |window, cx| window.press(command!("z"), cx));
-    app.read_with(cx, |app, _| assert_eq!(app.present_in(from), Some(card)));
+    assert_eq!(slot_of(&app, "ultra-32", cx), "R1b");
 }
 
 #[gpui_kit::test]
 fn a_microsd_card_does_not_go_in_an_sd_slot(cx: &mut TestAppContext) {
-    let (_, app) = open(cx);
+    let (_, app, _folder) = open(cx);
+    app.update(cx, |app, cx| app.move_card("no-brand-8", Slot::parse("R3a").unwrap(), cx));
+    assert_eq!(slot_of(&app, "no-brand-8", cx), "L2a.1");
+}
+
+#[gpui_kit::test]
+fn a_card_that_is_out_keeps_its_slot(cx: &mut TestAppContext) {
+    let (_, app, _folder) = open(cx);
     app.update(cx, |app, cx| {
-        let micro = app.present_in(Slot::new(false, 1, 0, 1)).unwrap();
-        app.move_card(micro, Slot::new(true, 2, 0, 0), cx);
-        assert_eq!(app.drives[micro].slot, Some(Slot::new(false, 1, 0, 1)));
+        assert!(app.present_in(Slot::parse("R2a.1").unwrap()).is_none());
+        app.move_card("ultra-micro-32", Slot::parse("R2a.1").unwrap(), cx);
     });
+    assert_eq!((slot_of(&app, "ultra-micro-32", cx), slot_of(&app, "evo-128", cx)), ("R2a.1".into(), "L3a.1".into()));
 }
 
 #[gpui_kit::test]
 fn arrows_follow_the_case(cx: &mut TestAppContext) {
-    let (window, app) = open(cx);
-    app.update(cx, |app, cx| {
-        let first = app.present_in(Slot::new(false, 0, 0, 0));
-        app.select(first, cx);
-    });
+    let (window, app, _folder) = open(cx);
+    with(cx, window, |window, cx| app.update(cx, |app, cx| app.select("transcend-16", window, cx)));
     with(cx, window, |window, cx| window.press("right", cx));
     with(cx, window, |window, cx| window.press("down", cx));
-    app.read_with(cx, |app, _| assert_eq!(app.drives[app.selected.unwrap()].slot, Some(Slot::new(false, 1, 1, 0))));
+    app.read_with(cx, |app, _| assert_eq!(app.selected.as_deref(), Some("sandisk-256")));
 }
 
 #[gpui_kit::test]
-fn an_empty_name_is_not_saved(cx: &mut TestAppContext) {
-    let (window, app) = open(cx);
-    with(cx, window, |window, cx| {
-        app.update(cx, |app, cx| {
-            app.edit(0, Field::Name, window, cx);
-            let input = app.editing.as_ref().unwrap().input.clone();
-            input.update(cx, |input, cx| input.set_value("  ", window, cx));
-            app.stop_editing(true, window, cx);
-            assert_eq!(app.drives[0].name, "Transcend");
-        });
+fn values_are_edited_in_place(cx: &mut TestAppContext) {
+    let (window, app, _folder) = open(cx);
+    with(cx, window, |window, cx| app.update(cx, |app, cx| app.select("otis", window, cx)));
+    let edit = |cx: &mut TestAppContext, field| {
+        with(cx, window, |window, cx| app.update(cx, |app, cx| app.edit(Target::Drive("otis".into(), field), window, cx)));
+    };
+    edit(cx, Field::Size);
+    enter(cx, window, "2tb");
+    edit(cx, Field::Size);
+    enter(cx, window, "64 cats");
+    app.read_with(cx, |app, _| {
+        assert_eq!(app.drive("otis").unwrap().size, Some(2_000_000_000_000));
+        assert_eq!(app.notice.as_ref().unwrap().text, "'64 cats' isn't a size. Try 64 GB or 1.5 TB.");
+    });
+    edit(cx, Field::Name);
+    enter(cx, window, "  ");
+    app.read_with(cx, |app, _| assert_eq!(app.drive("otis").unwrap().name, "Otis"));
+    edit(cx, Field::Name);
+    with(cx, window, |window, cx| window.input("Wrong", cx));
+    with(cx, window, |window, cx| window.press("escape", cx));
+    app.read_with(cx, |app, _| {
+        assert_eq!(app.drive("otis").unwrap().name, "Otis");
+        assert!(app.editing.is_none());
+    });
+    // Another field takes over from the first, which is saved.
+    edit(cx, Field::Description);
+    with(cx, window, |window, cx| window.input("Films", cx));
+    edit(cx, Field::Notes);
+    enter(cx, window, "Blue case");
+    with(cx, window, |window, cx| window.press(command!("z"), cx));
+    app.read_with(cx, |app, _| {
+        let otis = app.drive("otis").unwrap();
+        assert_eq!((&*otis.description, &*otis.notes), ("Films", "The cable is in the same drawer."));
+    });
+}
+
+#[gpui_kit::test]
+fn clicking_a_value_opens_it(cx: &mut TestAppContext) {
+    let (window, app, _folder) = open(cx);
+    with(cx, window, |window, cx| app.update(cx, |app, cx| app.select("extreme-plus-32", window, cx)));
+    with(cx, window, |window, cx| window.click("What's on it", cx));
+    enter(cx, window, "Holiday photos");
+    app.read_with(cx, |app, _| assert_eq!(app.drive("extreme-plus-32").unwrap().description, "Holiday photos"));
+    let place = app.read_with(cx, |app, _| app.open_case().unwrap().id.clone());
+    app.read_with(cx, |app, _| assert_eq!(app.free_slot(&place, Kind::Sd).map(Slot::code), Some("R2a".into())));
+}
+
+#[gpui_kit::test]
+fn an_empty_slot_starts_a_card_that_goes_there(cx: &mut TestAppContext) {
+    let (window, app, _folder) = open(cx);
+    with(cx, window, |window, cx| window.click(named("empty", "R3a"), cx));
+    enter(cx, window, "hugo");
+    app.read_with(cx, |app, _| {
+        assert!(app.adding.is_none());
+        let drive = app.selected_drive().unwrap();
+        assert_eq!((&*drive.name, drive.kind, drive.slot.map(Slot::code)), ("hugo", Kind::Sd, Some("R3a".into())));
+        assert_eq!(drive.history[0].kind, EventKind::Added);
+        assert!(!app.contents.saved_names.iter().any(|saved| saved.name == "Hugo"), "a saved name is used once");
+    });
+    with(cx, window, |window, cx| window.press(command!("z"), cx));
+    app.read_with(cx, |app, _| {
+        assert_eq!((app.contents.drives.len(), app.contents.saved_names.len()), (21, 3));
+    });
+}
+
+#[gpui_kit::test]
+fn a_new_drive_needs_a_name(cx: &mut TestAppContext) {
+    let Open { window, app, folder: _folder } = open_with(cx, false);
+    assert!(spoken(cx, window).contains("\"No drives yet\""));
+    with(cx, window, |window, cx| window.click("first", cx));
+    with(cx, window, |window, cx| window.press("enter", cx));
+    app.read_with(cx, |app, _| assert!(app.adding.is_some() && app.contents.drives.is_empty()));
+    enter(cx, window, "Otis");
+    app.read_with(cx, |app, _| assert_eq!(app.contents.drives[0].kind, Kind::HardDrive));
+}
+
+#[gpui_kit::test]
+fn deleting_can_be_undone(cx: &mut TestAppContext) {
+    let (window, app, _folder) = open(cx);
+    with(cx, window, |window, cx| app.update(cx, |app, cx| app.select("ultra-32", window, cx)));
+    with(cx, window, |window, cx| window.press("delete", cx));
+    app.read_with(cx, |app, _| {
+        assert!(app.drive("ultra-32").is_none() && app.selected_drive().is_none());
+        assert_eq!(app.notice.as_ref().unwrap().text, "Deleted Ultra 32 GB.");
+    });
+    with(cx, window, |window, cx| window.click("undo", cx));
+    app.read_with(cx, |app, _| assert_eq!(app.selected_drive().unwrap().slot.map(Slot::code), Some("R1b".into())));
+}
+
+#[gpui_kit::test]
+fn drives_outlive_their_place(cx: &mut TestAppContext) {
+    let (_, app, _folder) = open(cx);
+    app.update(cx, |app, cx| {
+        let case = app.open_case().unwrap().id.clone();
+        app.delete_place(&case, cx);
+        assert_eq!(app.screen, Screen::Drives);
+        assert_eq!(app.contents.drives.len(), 21);
+        assert!(app.drive("ultra-32").unwrap().place.is_none());
+        app.step_back(true, cx);
+    });
+    assert_eq!(slot_of(&app, "ultra-32", cx), "R1b");
+}
+
+#[gpui_kit::test]
+fn changing_place_or_type_finds_a_free_slot(cx: &mut TestAppContext) {
+    let (_, app, _folder) = open(cx);
+    app.update(cx, |app, cx| {
+        let place = |app: &Catalogr, name| app.contents.places.iter().find(|p| p.name == name).unwrap().clone();
+        let (case, drawer) = (place(app, "Card case"), place(app, "Desk drawer"));
+        app.keep_in("ultra-32", Some(&drawer), cx);
+        assert_eq!(app.drive("ultra-32").unwrap().slot, None);
+        assert_eq!(app.drive("ultra-32").unwrap().history[0].note, "From Card case to Desk drawer");
+        app.keep_in("ultra-32", Some(&case), cx);
+        assert_eq!(app.drive("ultra-32").unwrap().slot.map(Slot::code), Some("R1b".into()));
+        app.set_kind("ultra-32", Kind::MicroSd, cx);
+        assert_eq!(app.drive("ultra-32").unwrap().slot.map(Slot::code), Some("L1a.1".into()));
+        app.set_kind("ultra-32", Kind::Stick, cx);
+        assert_eq!(app.drive("ultra-32").unwrap().slot, None);
     });
 }
 
 #[gpui_kit::test]
 fn search_keeps_only_matching_rows(cx: &mut TestAppContext) {
-    let (_, app) = open(cx);
+    let (_, app, _folder) = open(cx);
     app.update(cx, |app, _| {
         app.screen = Screen::Drives;
         app.query = "backup 64".into();
@@ -115,15 +260,15 @@ fn spoken(cx: &mut TestAppContext, window: AnyWindowHandle) -> String {
 
 #[gpui_kit::test]
 fn a_screen_reader_can_read_the_case_and_the_table(cx: &mut TestAppContext) {
-    let (window, app) = open(cx);
-    app.update(cx, |app, cx| app.select(app.present_in(Slot::new(true, 0, 0, 0)), cx));
+    let (window, app, _folder) = open(cx);
+    with(cx, window, |window, cx| app.update(cx, |app, cx| app.select("extreme-plus-32", window, cx)));
     with(cx, window, |window, cx| app.read(cx).browse.clone().focus(window, cx));
     let case = spoken(cx, window);
     for text in [
         "Extreme PLUS 32 GB, Camera, right side, row 1, slot 1",
-        "Empty, right side, row 2, slot 1",
+        "Empty, right side, row 2, slot 1. Add a card",
         "Not in the case: EVO 128 GB (camera), Extreme 64 GB (the Pi)",
-        "Formatted in the camera.",
+        "Note: In the camera.",
     ] {
         assert!(case.contains(&format!("\"{text}\"")), "missing: {text}");
     }
@@ -134,7 +279,7 @@ fn a_screen_reader_can_read_the_case_and_the_table(cx: &mut TestAppContext) {
         cx.notify();
     });
     let table = spoken(cx, window);
-    for text in ["Otis, Video projects", "SD cards", "Pi boot card", "128 GB"] {
+    for text in ["Otis, Video projects, 1 TB", "SD cards", "Pi boot card", "128 GB"] {
         assert!(table.contains(&format!("\"{text}\"")), "missing: {text}");
     }
     assert!(!table.contains("\"active_descendant_focus\": null"), "the selected row is not announced");

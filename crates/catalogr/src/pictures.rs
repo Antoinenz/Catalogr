@@ -1,39 +1,23 @@
 //! Pictures of drives, scaled down once for each size they are drawn at. The graphics card has no
 //! good way to shrink a picture to a sixth of its size, and a small copy also takes less memory.
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::HashMap, io::Cursor, path::PathBuf, sync::Arc};
 
+use anyhow::{Context as _, Result};
 use gpui_kit::{App, Global, RenderImage};
-use image::{Frame, RgbaImage, imageops::FilterType};
-
-macro_rules! pictures {
-    ($($name:literal),* $(,)?) => {
-        &[$(($name, include_bytes!(concat!("../../../docs/plan/mockups/cards/", $name, ".png")))),*]
-    };
-}
-
-static FILES: &[(&str, &[u8])] = pictures![
-    "extreme-plus-32",
-    "micro-apacer-16",
-    "micro-extreme-plus-128",
-    "micro-extreme-pro-64",
-    "micro-no-brand-8",
-    "micro-samsung-64",
-    "micro-ultra-32",
-    "raspberry-adapter",
-    "samsung-adapter",
-    "sandisk-256",
-    "toshiba-512",
-    "transcend-16",
-    "transcend-4",
-    "ultra-32",
-];
+use image::{DynamicImage, Frame, ImageDecoder, ImageFormat, ImageReader, RgbaImage, imageops::FilterType};
 
 /// Copies are kept until they take this much memory. A window full of cards needs about 5 MB.
 const KEEP: usize = 16 * 1024 * 1024;
 
+/// No picture is drawn larger than this, also on a sharp screen.
+const LARGEST: u32 = 640;
+
 #[derive(Default)]
 pub struct Pictures {
-    scaled: HashMap<(&'static str, u32), Scaled>,
+    /// Where the files are. Their names are hashes.
+    folder: PathBuf,
+    /// None when the file is missing or isn't a picture.
+    scaled: HashMap<(String, u32), Option<Scaled>>,
     clock: u64,
 }
 
@@ -44,37 +28,56 @@ struct Scaled {
 
 impl Global for Pictures {}
 
-/// The picture `name`, `height` device pixels high, and its width divided by its height.
-pub fn picture(name: &'static str, height: u32, cx: &mut App) -> Option<(Arc<RenderImage>, f32)> {
+/// A picture `height` device pixels high, and its width divided by its height.
+pub fn picture(hash: &str, height: u32, cx: &mut App) -> Option<(Arc<RenderImage>, f32)> {
     let pictures = cx.global_mut::<Pictures>();
     pictures.clock += 1;
     let used = pictures.clock;
-    if let Some(scaled) = pictures.scaled.get_mut(&(name, height)) {
-        scaled.used = used;
-        return Some((scaled.image.clone(), ratio(&scaled.image)));
+    let key = (hash.to_string(), height);
+    if !pictures.scaled.contains_key(&key) {
+        let read = std::fs::read(pictures.folder.join(hash)).ok().and_then(|bytes| image::load_from_memory(&bytes).ok());
+        let scaled = read.map(|image| Scaled { image: Arc::new(scale(image.into_rgba8(), height)), used });
+        pictures.scaled.insert(key.clone(), scaled);
+        for old in pictures.forget_oldest(KEEP) {
+            cx.drop_image(old, None);
+        }
     }
-    let (_, bytes) = FILES.iter().find(|(file, _)| *file == name)?;
-    let image = Arc::new(scale(image::load_from_memory(bytes).ok()?.into_rgba8(), height));
-    pictures.scaled.insert((name, height), Scaled { image: image.clone(), used });
-    for old in pictures.forget_oldest(KEEP) {
-        cx.drop_image(old, None);
+    let scaled = cx.global_mut::<Pictures>().scaled.get_mut(&key)?.as_mut()?;
+    scaled.used = used;
+    Some((scaled.image.clone(), ratio(&scaled.image)))
+}
+
+/// Turns a photo or a cut-out into the PNG that is kept: upright, and no larger than it is ever drawn.
+pub fn prepare(bytes: &[u8]) -> Result<Vec<u8>> {
+    let reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format()?;
+    let mut decoder = reader.into_decoder().ok().context("it isn't a PNG, JPEG or WebP file")?;
+    let orientation = decoder.orientation()?;
+    let mut image = DynamicImage::from_decoder(decoder)?;
+    image.apply_orientation(orientation);
+    if image.width().max(image.height()) > LARGEST {
+        image = image.resize(LARGEST, LARGEST, FilterType::Lanczos3);
     }
-    let ratio = ratio(&image);
-    Some((image, ratio))
+    let mut png = Cursor::new(vec![]);
+    image.write_to(&mut png, ImageFormat::Png)?;
+    Ok(png.into_inner())
 }
 
 impl Pictures {
+    pub fn new(folder: PathBuf) -> Self {
+        Self { folder, ..Default::default() }
+    }
+
     fn bytes(&self) -> usize {
-        self.scaled.values().map(|scaled| bytes(&scaled.image)).sum()
+        self.scaled.values().flatten().map(|scaled| bytes(&scaled.image)).sum()
     }
 
     fn forget_oldest(&mut self, keep: usize) -> Vec<Arc<RenderImage>> {
         let mut forgotten = vec![];
         while self.bytes() > keep
-            && self.scaled.len() > 1
-            && let Some(key) = self.scaled.iter().min_by_key(|(_, scaled)| scaled.used).map(|(key, _)| *key)
+            && self.scaled.values().flatten().count() > 1
+            && let Some((_, key)) = self.scaled.iter().filter_map(|(key, scaled)| Some((scaled.as_ref()?.used, key.clone()))).min()
         {
-            forgotten.extend(self.scaled.remove(&key).map(|scaled| scaled.image));
+            forgotten.extend(self.scaled.remove(&key).flatten().map(|scaled| scaled.image));
         }
         forgotten
     }
@@ -119,12 +122,21 @@ mod tests {
         let mut pictures = Pictures::default();
         for (used, height) in [(3, 10), (1, 20), (2, 30)] {
             let image = Arc::new(RenderImage::new(vec![Frame::new(RgbaImage::new(10, height))]));
-            pictures.scaled.insert(("card", height), Scaled { image, used });
+            pictures.scaled.insert(("card".into(), height), Some(Scaled { image, used }));
         }
         assert_eq!(pictures.bytes(), 2400);
         assert_eq!(pictures.forget_oldest(1600).len(), 1);
-        assert!(!pictures.scaled.contains_key(&("card", 20)));
+        assert!(!pictures.scaled.contains_key(&("card".into(), 20)));
         assert_eq!(pictures.forget_oldest(0).len(), 1);
-        assert!(pictures.scaled.contains_key(&("card", 10)));
+        assert!(pictures.scaled.contains_key(&("card".into(), 10)));
+    }
+
+    #[test]
+    fn pictures_are_kept_small() {
+        let mut jpeg = Cursor::new(vec![]);
+        DynamicImage::new_rgb8(1600, 1200).write_to(&mut jpeg, ImageFormat::Jpeg).unwrap();
+        let ready = image::load_from_memory(&prepare(&jpeg.into_inner()).unwrap()).unwrap();
+        assert_eq!((ready.width(), ready.height()), (640, 480));
+        assert_eq!(prepare(b"not a picture").unwrap_err().to_string(), "it isn't a PNG, JPEG or WebP file");
     }
 }

@@ -1,13 +1,14 @@
 //! All drives in a table grouped by type. Only the rows in view are drawn.
 use std::rc::Rc;
 
+use catalogr_core::{Kind, State, date_text, size_text};
 use gpui_kit::base::{TableCell, TableRow, v_virtual_list};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, Window, div, px, size};
 
-use crate::app::Catalogr;
-use crate::library::Kind;
-use crate::parts::{ellipsis, heading, portrait, row, said};
+use crate::app::{Catalogr, Screen};
+use crate::case::{caption_of, spoken};
+use crate::parts::{ellipsis, heading, named, portrait, row, said};
 use crate::theme::Theme;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -29,10 +30,12 @@ const COLUMNS: [f32; 4] = [30., 148., 58., 74.];
 
 impl Catalogr {
     pub fn lines(&self) -> Vec<Line> {
+        let place = if let Screen::Place(id) = &self.screen { Some(id) } else { None };
         let mut lines = vec![];
-        for kind in Kind::TABLE {
+        for &kind in Kind::ALL {
             let before = lines.len();
-            lines.extend(self.drives.iter().enumerate().filter(|(_, d)| d.kind == kind && d.matches(&self.query)).map(|(ix, _)| Line::Drive(ix)));
+            let here = self.contents.drives.iter().enumerate().filter(|(_, d)| place.is_none() || d.place.as_ref() == place);
+            lines.extend(here.filter(|(_, d)| d.kind == kind && d.matches(&self.query)).map(|(ix, _)| Line::Drive(ix)));
             if lines.len() > before {
                 lines.insert(before, Line::Group(kind));
             }
@@ -43,7 +46,8 @@ impl Catalogr {
     pub fn render_table(&mut self, t: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let lines = Rc::new(self.lines());
         if lines.is_empty() {
-            return div().px(px(16.)).pt(px(8.)).text_color(t.dim).child(said("no match", format!("No drives match '{}'.", self.query))).into_any_element();
+            let why = if self.query.is_empty() { "Nothing is kept here yet.".into() } else { format!("No drives match '{}'.", self.query) };
+            return div().px(px(16.)).pt(px(8.)).text_color(t.dim).child(said("no match", why)).into_any_element();
         }
         let sizes = Rc::new(lines.iter().map(|l| size(px(0.), px(l.height()))).collect::<Vec<_>>());
         let theme = *t;
@@ -90,12 +94,13 @@ impl Catalogr {
             }
             Line::Drive(drive) => drive,
         };
-        let selected = self.selected == Some(drive);
-        let d = &self.drives[drive];
-        let checked = if d.checked.is_empty() && !d.size.is_empty() && !d.broken { "Never" } else { d.checked };
-        let (hover, quiet) = (t.hover, d.what == "Empty");
-        TableRow::new(("row", drive), ix + 1)
-            .aria_label(d.spoken())
+        let d = &self.contents.drives[drive];
+        let selected = self.is_selected(d);
+        let (id, what) = (d.id.clone(), caption_of(d));
+        let checked = d.last_checked().map(date_text).unwrap_or_default();
+        let (hover, quiet) = (t.hover, d.description == "Empty");
+        TableRow::new(named("row", &d.id), ix + 1)
+            .aria_label(spoken(d))
             .aria_selected(selected)
             .when(selected, |el| el.aria_active_descendant())
             .flex()
@@ -107,10 +112,7 @@ impl Catalogr {
             .rounded(px(5.))
             .when(selected, |el| el.bg(t.selection))
             .when(!selected, |el| el.hover(move |s| s.bg(hover)))
-            .on_click(cx.listener(move |this, _, window, cx| {
-                this.select(Some(drive), cx);
-                this.browse.focus(window, cx);
-            }))
+            .on_click(cx.listener(move |this, _, window, cx| this.select(&id, window, cx)))
             .child(div().w(px(COLUMNS[0])).flex().justify_center().child(portrait(d, 24., t, window, cx)))
             .child(TableCell::new("name", 1).w(px(COLUMNS[1])).child(ellipsis(d.name.clone())))
             .child(
@@ -118,10 +120,10 @@ impl Catalogr {
                     .flex_1()
                     .min_w(px(0.))
                     .when(quiet, |el| el.text_color(t.dim))
-                    .when(d.broken, |el| el.text_color(t.warn))
-                    .child(ellipsis(d.what.clone())),
+                    .when(d.state != State::InUse, |el| el.text_color(t.warn))
+                    .child(ellipsis(what)),
             )
-            .child(TableCell::new("size", 3).w(px(COLUMNS[2])).text_right().child(said("text", d.size)))
+            .child(TableCell::new("size", 3).w(px(COLUMNS[2])).text_right().child(said("text", d.size.map(size_text).unwrap_or_default())))
             .child(TableCell::new("checked", 4).w(px(COLUMNS[3])).text_color(t.dim).child(said("text", checked)))
             .into_any_element()
     }
