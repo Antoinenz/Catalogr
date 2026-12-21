@@ -1,6 +1,6 @@
 # Plan
 
-Written 21 December 2026. Nothing is built yet.
+Written 21 December 2026. The GPUI test in M0 is done, and the library itself (M1) isn't started.
 
 Catalogr is a library of the drives one person owns: hard drives, SSDs, USB sticks, SD and microSD cards. Each drive has a name, a picture, a description, its IDs, the place it is kept, a list of the files that were on it, and a history. The library is stored on every computer it is used from and synced through a small server.
 
@@ -37,7 +37,7 @@ It replaces a spreadsheet. The file indexer planned in August 2026 is shelved, a
 | Part | Choice | Why |
 |---|---|---|
 | Language | Rust for everything | Asked for |
-| Interface | GPUI through [gpui-kit](https://github.com/longbridge/gpui-kit), if it passes the test in M0. Otherwise egui 0.38 | See below |
+| Interface | GPUI through [gpui-kit](https://github.com/longbridge/gpui-kit), only its unstyled parts | See below |
 | Database | SQLite (rusqlite) on each device and on the server | One file, no database server to run, easy to back up |
 | Server | axum, one binary | Same as the other home services |
 | Updates | The signed updater from Tagedit | Already works on all three systems |
@@ -60,6 +60,27 @@ M0 builds the case screen and the drive table in GPUI and keeps it only if all o
 
 If one fails and has no simple fix, the app is built in egui. The other crates don't depend on either.
 
+### Results of the test
+
+Run on 21 December 2026 on an M1 MacBook Air with 8 GB, against a made-up library of 19 drives and again with 1,000.
+
+| Limit | Result |
+|---|---|
+| Memory under 150 MB | 45 MB after opening, the same with 1,000 drives. 115 MB at worst, in a 1600 by 1000 window after resizing it 240 times. 14 different pictures were used, and copies of pictures are now capped at 16 MB, so 50 should add little |
+| Builds on three systems | Yes, and the tests pass on all three. The app has only been looked at on macOS so far |
+| Matches the mockups | Yes, in light and dark. Text is sharp |
+| VoiceOver | Cards, empty slots, table rows, the details and the current selection are all in what the app reports to it, and a test checks that. Nobody has listened to VoiceOver itself yet |
+| Binary under 40 MB | 12.4 MB on macOS, 14.2 MB on Windows, 29.7 MB on Linux |
+
+Scrolling 1,000 rows takes 6 ms a frame in a debug build. The app uses no processor time while nothing changes.
+
+Things to know when building on it:
+
+- Plain text is invisible to screen readers. Use `said` in `parts.rs`, which gives it an ID.
+- When the element with keyboard focus goes away, shortcuts stop working. The window puts focus back on the case or the table.
+- GPUI shrinks pictures badly, so they are scaled before they are drawn, once for each size.
+- The first build takes 10 minutes on the MacBook Air, and later ones a few seconds.
+
 ### Crates
 
 | Crate | Contents |
@@ -75,8 +96,8 @@ Each one ends with something usable.
 
 ### M0: tests before building
 
-- The GPUI test above.
-- Read IDs from real cards and sticks on macOS, Windows and Linux, and confirm they match across systems. So far this is proven with disk images only.
+- The GPUI test above. Done.
+- Read IDs from real cards and sticks on macOS, Windows and Linux, and confirm they match across systems. So far this is proven with disk images, and with one USB hard drive on macOS.
 - Find out whether Windows gives a USB serial number without administrator rights.
 - Check that macOS asks once for access to removable drives and remembers it after an update.
 
@@ -126,7 +147,7 @@ Each one ends with something usable.
 
 | Question | Answer |
 |---|---|
-| GPUI or egui | GPUI if it passes the test in M0 |
+| GPUI or egui | GPUI if it passes the test in M0, which it did the same day |
 | Public repo | Yes, public since the same day, so updates come from GitHub Releases |
 | A phone view | Not now, but possible later. The server therefore keeps the library in ordinary tables that a web page could read, and doesn't treat it as a sealed file |
 

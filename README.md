@@ -4,7 +4,7 @@
 
 ![The card case screen](docs/plan/mockups/case.png)
 
-Planned, not built yet. The picture above is a mockup.
+Early days: the screens run on made-up drives, and nothing is saved yet. The picture above is a mockup.
 
 - Every drive with its name, picture, size, serial number and the place it is kept
 - Your card case drawn the way it is, both layers of it
@@ -12,7 +12,7 @@ Planned, not built yet. The picture above is a mockup.
 - A history: checked, formatted, emptied, erased
 - Works offline on macOS, Windows and Linux, and syncs through your own small server
 
-Written in Rust. The plan starts at [docs/plan/plan.md](docs/plan/plan.md).
+Written in Rust with [GPUI](https://www.gpui.rs). The plan starts at [docs/plan/plan.md](docs/plan/plan.md), and `cargo run` starts what there is.
 
 ## License
 
