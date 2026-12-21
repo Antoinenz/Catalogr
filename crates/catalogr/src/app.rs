@@ -3,8 +3,8 @@ use gpui_kit::base::VirtualListScrollHandle;
 use gpui_kit::base::input::{Input, InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, Context, Entity, FocusHandle, Focusable, FontFeatures, KeyDownEvent, KeyUpEvent, MouseButton, Role, ScrollStrategy, SharedString, Subscription,
-    Toggled, Window, WindowAppearance, WindowControlArea, div, px,
+    AnyElement, Context, Entity, FocusHandle, Focusable, FontFeatures, KeyDownEvent, KeyUpEvent, MouseButton, PromptLevel, Role, ScrollStrategy, SharedString,
+    Subscription, Toggled, Window, WindowAppearance, WindowControlArea, div, px,
 };
 
 use crate::library::{CASE, DRAWER, Drive, Kind, Slot};
@@ -12,7 +12,7 @@ use crate::parts::{TOOLBAR, button, column, heading, row};
 use crate::table::Line;
 use crate::theme::Theme;
 
-gpui_kit::actions!(catalogr, [Quit, Find, OpenDrives, OpenCase, Undo, Cancel, Up, Down, Left, Right, Rename]);
+gpui_kit::actions!(catalogr, [Quit, About, Find, OpenDrives, OpenCase, Undo, Cancel, Up, Down, Left, Right, Rename]);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Screen {
@@ -369,6 +369,10 @@ impl Render for Catalogr {
             .on_action(cx.listener(|this, _: &OpenDrives, window, cx| this.show(Screen::Drives, window, cx)))
             .on_action(cx.listener(|this, _: &OpenCase, window, cx| this.show(Screen::Case, window, cx)))
             .on_action(cx.listener(Self::undo))
+            .on_action(cx.listener(|_, _: &About, window, cx| {
+                let version = concat!("Version ", env!("CARGO_PKG_VERSION"));
+                drop(window.prompt(PromptLevel::Info, "Catalogr", Some(version), &["OK"], cx));
+            }))
             .child(self.sidebar(&t, cx))
             .child(
                 column().flex_1().min_w(px(0.)).child(self.toolbar(&t, window, cx)).child(

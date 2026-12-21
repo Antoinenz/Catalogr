@@ -18,11 +18,15 @@ mod table;
 mod tests;
 mod theme;
 
-use app::{Cancel, Catalogr, Down, Find, Left, OpenCase, OpenDrives, Quit, Rename, Right, Undo, Up};
+use app::{About, Cancel, Catalogr, Down, Find, Left, OpenCase, OpenDrives, Quit, Rename, Right, Undo, Up};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Bounds, KeyBinding, Menu, MenuItem, TitlebarOptions, WindowBounds, WindowOptions, point, px, size};
 
 fn main() {
+    if std::env::args().nth(1).is_some_and(|arg| arg == "--version") {
+        println!("catalogr {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
     gpui_kit::application().run(|cx| {
         gpui_kit::base::init(cx);
         cx.set_global(pictures::Pictures::default());
@@ -43,7 +47,7 @@ fn main() {
             KeyBinding::new("enter", Rename, Some("Browse")),
         ]);
         cx.set_menus([
-            Menu::new("Catalogr").items([MenuItem::action("Quit Catalogr", Quit)]),
+            Menu::new("Catalogr").items([MenuItem::action("About Catalogr", About), MenuItem::separator(), MenuItem::action("Quit Catalogr", Quit)]),
             Menu::new("Edit").items([MenuItem::action("Undo", Undo), MenuItem::separator(), MenuItem::action("Find", Find)]),
             Menu::new("View").items([MenuItem::action("Drives", OpenDrives), MenuItem::action("Card case", OpenCase)]),
         ]);
@@ -53,12 +57,22 @@ fn main() {
             window_min_size: Some(size(px(960.), px(600.))),
             titlebar: Some(TitlebarOptions {
                 title: Some("Catalogr".into()),
-                appears_transparent: true,
+                // Windows would lose its minimise, maximise and close buttons with the bar.
+                appears_transparent: cfg!(target_os = "macos"),
                 traffic_light_position: Some(point(px(14.), px(14.))),
             }),
+            app_id: Some("catalogr".into()), // Matches the .desktop file, so Linux finds the icon.
             ..Default::default()
         };
-        gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| Catalogr::new(drives(), window, cx))).detach_and_log_err(cx);
+        let window = gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| Catalogr::new(drives(), window, cx)));
+        cx.spawn(async move |_| {
+            // Without this the app would keep running with nothing on the screen.
+            if let Err(error) = window.await {
+                eprintln!("Catalogr can't open its window: {error:#}");
+                std::process::exit(1);
+            }
+        })
+        .detach();
         cx.activate(true);
     });
 }

@@ -11,8 +11,25 @@ authors.workspace = true
 gpui-kit.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"] }
 
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
 [features]
 driver = ["gpui-kit/driver"]
 
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }
+
+[package.metadata.deb]
+name = "catalogr"
+maintainer = "Antoine Rossi"
+section = "utils"
+extended-description = "A library of your hard drives, USB sticks and memory cards: what is on them, where they are kept and what happened to them."
+depends = "$auto, libvulkan1"
+recommends = "mesa-vulkan-drivers"
+assets = [
+    ["target/release/catalogr", "usr/bin/", "755"],
+    ["../../packaging/linux/catalogr.desktop", "usr/share/applications/", "644"],
+    ["../../assets/icon-256.png", "usr/share/icons/hicolor/256x256/apps/catalogr.png", "644"],
+    ["../../README.md", "usr/share/doc/catalogr/README.md", "644"],
+]
