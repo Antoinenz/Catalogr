@@ -197,24 +197,43 @@ fn start_after_exit(target: &Path) -> Result<()> {
 mod tests {
     use super::*;
 
-    #[test]
-    #[cfg(unix)]
-    fn the_program_is_found_in_the_tarball() {
-        let folder = tempfile::tempdir().unwrap();
-        let archive = folder.path().join("catalogr-linux-x86_64.tar.gz");
-        let gz = flate2::write::GzEncoder::new(fs::File::create(&archive).unwrap(), Default::default());
+    const FILES: [(&str, &str); 2] = [("catalogr/README.md", "read"), ("catalogr/PROGRAM", "program")];
+
+    fn tarball(path: &Path, program: &str) {
+        let gz = flate2::write::GzEncoder::new(fs::File::create(path).unwrap(), Default::default());
         let mut tar = tar::Builder::new(gz);
-        for (path, text) in [("catalogr-linux-x86_64/README.md", "read"), ("catalogr-linux-x86_64/catalogr", "program")] {
+        for (name, text) in FILES {
             let mut header = tar::Header::new_gnu();
             header.set_size(text.len() as u64);
             header.set_mode(0o644);
             header.set_cksum();
-            tar.append_data(&mut header, path, text.as_bytes()).unwrap();
+            tar.append_data(&mut header, name.replace("PROGRAM", program), text.as_bytes()).unwrap();
         }
         tar.into_inner().unwrap().finish().unwrap();
-        let program = folder.path().join("program");
-        unpack_program(&archive, &program).unwrap();
-        assert_eq!(fs::read(&program).unwrap(), b"program");
+    }
+
+    fn zip(path: &Path, program: &str) {
+        let mut zip = zip::ZipWriter::new(fs::File::create(path).unwrap());
+        for (name, text) in FILES {
+            zip.start_file(name.replace("PROGRAM", program), zip::write::SimpleFileOptions::default()).unwrap();
+            io::Write::write_all(&mut zip, text.as_bytes()).unwrap();
+        }
+        zip.finish().unwrap();
+    }
+
+    #[test]
+    fn the_program_is_found_in_either_archive() {
+        let folder = tempfile::tempdir().unwrap();
+        let (tar_path, zip_path, program) = (folder.path().join("a.tar.gz"), folder.path().join("a.zip"), folder.path().join("program"));
+        let name = if cfg!(windows) { "catalogr.exe" } else { "catalogr" };
+        tarball(&tar_path, name);
+        zip(&zip_path, name);
+        for archive in [&tar_path, &zip_path] {
+            unpack_program(archive, &program).unwrap();
+            assert_eq!(fs::read(&program).unwrap(), b"program");
+        }
+        zip(&zip_path, "something-else");
+        assert!(unpack_program(&zip_path, &program).is_err());
     }
 
     #[test]
