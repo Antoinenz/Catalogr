@@ -13,7 +13,7 @@ The middle number goes up when a milestone from [the plan](../plan/plan.md) is f
 | 0.4.0 | Pictures by model |
 | 1.0.0 | Everything the plan lists for the first full version, working on all three systems |
 
-The version is written once, in the workspace `Cargo.toml`. The app shows it in About Catalogr on a Mac, and `catalogr --version` prints it.
+The version is written once, in the workspace `Cargo.toml`. About Catalogr shows it, and `catalogr --version` prints it.
 
 ## Making a release
 
@@ -32,7 +32,20 @@ The release workflow stops if the tag, `Cargo.toml` and the changelog don't agre
 | Windows 10 or later, 64-bit | Installer for the current user, and a `.zip` |
 | Linux, x86_64 and aarch64 | `.deb` and `.tar.gz`, built on Ubuntu 22.04 |
 
-`SHA256SUMS` lists the files, and `SHA256SUMS.sig` signs that list. The updater will check both.
+`SHA256SUMS` lists the files, and `SHA256SUMS.sig` signs that list. The updater checks both.
+
+## The updater
+
+The app asks GitHub for the latest release when it opens and every six hours after that. Pre-releases don't count. When somebody chooses to update, it downloads the file for this system, checks it against the signed list, and then:
+
+| Installed as | What happens |
+|---|---|
+| Mac app | The app is replaced and opened again. In a folder the person can't change, macOS asks for an administrator first |
+| Windows installer | The new installer runs without its questions |
+| Windows `.zip`, Linux `.tar.gz` | The program is replaced and started again |
+| Linux `.deb`, or a folder that can't be written to | The releases page opens |
+
+`catalogr --update` does the same from a terminal. Development builds never update themselves.
 
 ## Signing
 

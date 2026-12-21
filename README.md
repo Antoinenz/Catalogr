@@ -12,17 +12,17 @@
 
 </div>
 
-Early days: version 0.0.1 shows the screens with made-up drives, and nothing is saved yet.
+## What it does
 
-## What it will do
+- Keeps every drive with its name, picture, size, serial number and the place you keep it
+- Draws your card case the way it is, both layers of it. Drag a card to move it
+- Remembers what happened to each drive: checked, formatted, emptied, erased, and your own notes
+- Undoes any edit, and exports everything as JSON or a spreadsheet
+- Works offline on macOS, Windows and Linux, and updates itself
 
-- Every drive with its name, picture, size, serial number and the place it is kept
-- Your card case drawn the way it is, both layers of it
-- A list of the files on each drive that can be searched while it is unplugged
-- A history: checked, formatted, emptied, erased
-- Works offline on macOS, Windows and Linux, and syncs through your own small server
+Coming next: [sync between computers](docs/plan/plan.md) through your own small server, then recognising a drive when it is plugged in and listing its files.
 
-## Try it
+## Install
 
 Download a build from [Releases](https://github.com/Antoinenz/Catalogr/releases).
 

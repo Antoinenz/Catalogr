@@ -1,6 +1,6 @@
 # Plan
 
-Written 21 December 2026. The GPUI test in M0 is done, and the library itself (M1) isn't started.
+Written 21 December 2026. The GPUI test (M0) and the library itself (M1, version 0.1.0) are done. Sync (M2) is next.
 
 Catalogr is a library of the drives one person owns: hard drives, SSDs, USB sticks, SD and microSD cards. Each drive has a name, a picture, a description, its IDs, the place it is kept, a list of the files that were on it, and a history. The library is stored on every computer it is used from and synced through a small server.
 
@@ -87,6 +87,7 @@ Things to know when building on it:
 |---|---|
 | `catalogr-core` | Records, merging, file lists, import and export. No interface code and no system calls |
 | `catalogr-drives` | Finding plugged-in drives and reading their IDs, one module per system |
+| `catalogr-update` | Finding, checking and installing a newer version |
 | `catalogr` | The app |
 | `catalogr-server` | The sync server |
 
