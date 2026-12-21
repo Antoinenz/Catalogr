@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Catalogr
+GenericName=Drive Library
+Comment=Keep track of your drives and memory cards
+Exec=catalogr
+Icon=catalogr
+Terminal=false
+Categories=Utility;
+Keywords=drive;disk;usb;sd;card;library;
