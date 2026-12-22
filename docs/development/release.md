@@ -31,6 +31,7 @@ The release workflow stops if the tag, `Cargo.toml` and the changelog don't agre
 | macOS 11 or later, Apple silicon and Intel | `.dmg` and `.zip` |
 | Windows 10 or later, 64-bit | Installer for the current user, and a `.zip` |
 | Linux, x86_64 and aarch64 | `.deb` and `.tar.gz`, built on Ubuntu 22.04 |
+| The [sync server](server.md), Linux x86_64 and aarch64 | `catalogr-server-linux-*.tar.gz` |
 
 `SHA256SUMS` lists the files, and `SHA256SUMS.sig` signs that list. The updater checks both.
 

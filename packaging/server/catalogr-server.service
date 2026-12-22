@@ -1,0 +1,19 @@
+[Unit]
+Description=Catalogr sync server
+Documentation=https://github.com/Antoinenz/Catalogr/blob/main/docs/development/server.md
+After=network.target
+
+[Service]
+User=catalogr
+Group=catalogr
+# /var/lib/catalogr-server, made for this user.
+StateDirectory=catalogr-server
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/local/bin/catalogr-server serve --data /var/lib/catalogr-server
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
