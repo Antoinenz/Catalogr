@@ -419,3 +419,24 @@ fn what_a_newer_computer_sent_is_there_after_updating() {
     assert_eq!(contents.lists, [list]);
     assert!(contents.drives[0].no_list);
 }
+
+#[test]
+fn file_lists_are_exported_and_imported_with_their_drive() {
+    let (_a, mut library_a) = library();
+    let mut card = drive("Camera");
+    card.no_list = true;
+    let id = card.id.clone();
+    library_a.commit(add_drive(&card)).unwrap();
+    library_a.add_list(&id, &["1111-1111".into()], "EOS", walked(&[file("a", 1, 0)]), "2026-12-01T10:00:00").unwrap();
+    let export = tempdir().unwrap();
+    library_a.export(export.path()).unwrap();
+
+    let (_b, mut library_b) = library();
+    library_b.import(&export.path().join("library.json")).unwrap();
+    let contents = library_b.contents().unwrap();
+    assert!(contents.drives[0].no_list);
+    assert_eq!((contents.lists.len(), contents.lists[0].drive.as_str(), contents.lists[0].files), (1, id.as_str(), 1));
+    assert_eq!(library_b.entries(&contents.lists[0]).unwrap().unwrap().len(), 2);
+    library_b.undo().unwrap();
+    assert!(library_b.contents().unwrap().lists.is_empty());
+}

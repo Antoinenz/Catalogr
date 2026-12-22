@@ -25,10 +25,10 @@ pub use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use clock::Clock;
-pub use dates::{date_text, now_stamp, parse_date, stamp_text, today};
+pub use dates::{date_text, now_stamp, parse_date, seconds_text, stamp_text, today};
 pub use detect::{Connection as Link, Match, Plugged, Volume, find_drive, printed_size, size_fits};
 pub use files::{Imported, csv};
-pub use lists::{Difference, Entry, FileList, Listed, Walked, add_list_changes, compare, count, decode, encode};
+pub use lists::{Difference, Entry, FileList, Listed, Walked, add_list_changes, compare, count, decode, difference_text, encode};
 pub use model::*;
 pub use pack::{Model, Pack, PackImport};
 
@@ -319,7 +319,8 @@ impl Library {
         let saved_names = query.query_map([], |r| Ok(SavedName { id: r.get(0)?, name: text(r.get(1)?) }))?.collect::<Result<_, _>>()?;
         let mut query = self.db.prepare_cached(
             "SELECT id, drive, volume, name, taken, files, folders, bytes, unread, hash FROM file_list
-             WHERE deleted = 0 AND hash IS NOT NULL ORDER BY taken DESC, id",
+             WHERE deleted = 0 AND hash IS NOT NULL
+             ORDER BY taken DESC, (SELECT max(time) FROM change WHERE tbl = 'file_list' AND row = file_list.id AND field = 'taken') DESC, id",
         )?;
         let number = |value: Option<i64>| value.and_then(|number| number.try_into().ok()).unwrap_or(0);
         let lists = query

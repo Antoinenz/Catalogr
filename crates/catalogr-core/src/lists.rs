@@ -13,7 +13,7 @@ use anyhow::{Context, Result, ensure};
 use flate2::{Compression, read::GzDecoder, write::GzEncoder};
 use serde::{Deserialize, Serialize};
 
-use crate::{Change, Event, EventKind, IdKind, Library, add_event, date_text, hash, new_id};
+use crate::{Change, Contents, Drive, Event, EventKind, IdKind, Library, add_event, date_text, hash, new_id};
 
 /// How many lists of one volume are kept. A volume that was written over keeps its last one.
 const KEPT: usize = 5;
@@ -166,7 +166,7 @@ pub fn count(number: u64, what: &str) -> String {
     let digits = number.to_string();
     let mut grouped = String::new();
     for (i, digit) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i) % 3 == 0 {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
             grouped.push(',');
         }
         grouped.push(digit);
@@ -174,7 +174,8 @@ pub fn count(number: u64, what: &str) -> String {
     format!("{grouped} {what}{}", if number == 1 { "" } else { "s" })
 }
 
-fn said(difference: Difference) -> String {
+/// "30 files added, 2 removed", or nothing if nothing did.
+pub fn difference_text(difference: Difference) -> String {
     let parts = [(difference.added, "added"), (difference.removed, "removed"), (difference.changed, "changed")];
     let mut said = vec![];
     for (number, what) in parts.into_iter().filter(|(number, _)| *number > 0) {
@@ -271,7 +272,7 @@ impl Library {
                 let since = date_text(before.taken.split('T').next().unwrap_or_default());
                 let since = if since == "Today" { "earlier today".into() } else { format!("since {since}") };
                 let what = match difference {
-                    Some(difference) => said(difference),
+                    Some(difference) => difference_text(difference),
                     None => format!("{} now, {} before", count(files, "file"), count(before.files, "file")),
                 };
                 Some((EventKind::Checked, format!("{what} {since}")))
@@ -338,6 +339,29 @@ impl Library {
         hashes.sort();
         hashes.dedup();
         Ok(hashes)
+    }
+}
+
+impl Contents {
+    /// The newest list of each volume that is on a drive now, the newest first.
+    pub fn current_lists(&self, drive: &str) -> Vec<&FileList> {
+        let volumes: Vec<&str> = self.drives.iter().filter(|d| d.id == drive).flat_map(|d| d.read(IdKind::Volume)).collect();
+        let mut current: Vec<&FileList> = vec![];
+        for list in self.lists.iter().filter(|l| l.drive == drive) {
+            let ids: Vec<String> = list.volume.split(' ').filter(|id| !id.is_empty()).map(String::from).collect();
+            // A volume that was written over is history.
+            let there = volumes.is_empty() || ids.is_empty() || ids.iter().any(|id| volumes.contains(&id.as_str()));
+            if there && !current.iter().any(|newer| newer.is_of(&ids, &list.name)) {
+                current.push(list);
+            }
+        }
+        current
+    }
+
+    /// The last day a drive was checked: by hand, or by listing its files.
+    pub fn last_checked<'a>(&'a self, drive: &'a Drive) -> Option<&'a str> {
+        let listed = self.lists.iter().filter(|l| l.drive == drive.id).filter_map(|l| l.taken.split('T').next()).max();
+        drive.last_checked().max(listed)
     }
 }
 

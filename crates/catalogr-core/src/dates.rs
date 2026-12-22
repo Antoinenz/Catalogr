@@ -27,6 +27,12 @@ fn stamp_on(stamp: &str, now: Date) -> String {
     if date == now.to_string() { time.into() } else { format!("{time} on {}", text_on(date, now)) }
 }
 
+/// The day of a file's date, which is in seconds since 1970.
+pub fn seconds_text(seconds: i64) -> String {
+    let day = jiff::Timestamp::from_second(seconds).ok().map(|time| time.to_zoned(jiff::tz::TimeZone::system()).date());
+    day.map(|day| text_on(&day.to_string(), now())).unwrap_or_default()
+}
+
 /// "Today", "14 Dec", "14 Dec 2025", "Aug", "Aug 2025" or "2024".
 pub fn date_text(date: &str) -> String {
     text_on(date, now())

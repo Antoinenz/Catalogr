@@ -275,7 +275,9 @@ pub struct SavedName {
 /// A size as makers print it, in powers of ten.
 pub fn size_text(bytes: u64) -> String {
     const UNITS: [(&str, u64); 4] = [("TB", 1_000_000_000_000), ("GB", 1_000_000_000), ("MB", 1_000_000), ("KB", 1000)];
-    let Some((unit, one)) = UNITS.into_iter().find(|(_, one)| bytes >= *one) else { return format!("{bytes} bytes") };
+    let Some((unit, one)) = UNITS.into_iter().find(|(_, one)| bytes >= *one) else {
+        return if bytes == 1 { "1 byte".into() } else { format!("{bytes} bytes") };
+    };
     let number = format!("{:.1}", bytes as f64 / one as f64);
     format!("{} {unit}", number.strip_suffix(".0").unwrap_or(&number))
 }
