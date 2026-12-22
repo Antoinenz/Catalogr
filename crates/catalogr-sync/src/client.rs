@@ -17,7 +17,7 @@ const SENT: &str = "sync.sent";
 const SEEN: &str = "sync.seen";
 const MARK: &str = "sync.mark";
 
-/// Pictures larger than this aren't worth keeping the same.
+/// Pictures and file lists larger than this aren't sent.
 const LARGEST_FILE: u64 = 32 << 20;
 
 /// A server and this computer's way in.
@@ -133,15 +133,18 @@ impl Server {
 
     /// Makes sure both sides have the pictures the library points to. `folder` is the library's
     /// folder of pictures. Says how many came.
-    pub fn exchange_pictures(&self, folder: &Path, hashes: &[String]) -> Result<usize> {
+    pub fn exchange_files(&self, folder: &Path, hashes: &[String]) -> Result<usize> {
         if hashes.is_empty() {
             return Ok(0);
         }
+        std::fs::create_dir_all(folder).with_context(|| format!("can't create {}", folder.display()))?;
+        // The server takes nothing larger, and one such file shouldn't stop the rest.
+        let fits = |path: &Path| std::fs::metadata(path).is_ok_and(|file| file.len() <= LARGEST_FILE);
         let asked = Hashes { hashes: hashes.to_vec() };
         let lacking: Hashes = read(post(format!("{}/missing", self.url), Some(&self.token), &asked)?)?;
         for hash in &lacking.hashes {
             // Only send what was asked about.
-            let Some(path) = hashes.contains(hash).then(|| folder.join(hash)).filter(|path| path.exists()) else { continue };
+            let Some(path) = hashes.contains(hash).then(|| folder.join(hash)).filter(|path| fits(path)) else { continue };
             let bytes = std::fs::read(&path).with_context(|| format!("can't read {}", path.display()))?;
             let url = format!("{}/blob/{hash}", self.url);
             checked(agent().put(url).header("Authorization", format!("Bearer {}", self.token)).send(&bytes[..]))?;
@@ -151,10 +154,10 @@ impl Server {
             let url = format!("{}/blob/{hash}", self.url);
             let body = checked(agent().get(url).header("Authorization", format!("Bearer {}", self.token)).call())?;
             let mut bytes = vec![];
-            body.into_reader().take(LARGEST_FILE).read_to_end(&mut bytes).context("a picture stopped half way")?;
-            ensure!(catalogr_core::hash(&bytes) == *hash, "a picture from the server is damaged");
+            body.into_reader().take(LARGEST_FILE).read_to_end(&mut bytes).context("a file stopped half way")?;
+            ensure!(catalogr_core::hash(&bytes) == *hash, "a file from the server is damaged");
             let unfinished = folder.join(format!("{hash}.part"));
-            std::fs::write(&unfinished, &bytes).and_then(|()| std::fs::rename(&unfinished, folder.join(hash))).context("can't save a picture")?;
+            std::fs::write(&unfinished, &bytes).and_then(|()| std::fs::rename(&unfinished, folder.join(hash))).context("can't save a file")?;
             came += 1;
         }
         Ok(came)
@@ -227,7 +230,8 @@ pub fn sync_all(library: &mut Library) -> Result<bool> {
             break;
         }
     }
-    let came = server.exchange_pictures(&library.folder().join("pictures"), &library.picture_hashes()?)?;
+    let came = server.exchange_files(&library.folder().join("pictures"), &library.picture_hashes()?)?
+        + server.exchange_files(&library.lists_folder(), &library.list_hashes()?)?;
     Ok(changed || came > 0)
 }
 

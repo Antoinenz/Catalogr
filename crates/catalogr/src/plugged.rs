@@ -48,7 +48,9 @@ fn made_up() -> Option<Plugged> {
     let wanted = std::env::var("CATALOGR_PLUG").ok().filter(|_| cfg!(debug_assertions))?;
     let parts: Vec<&str> = wanted.split(':').collect();
     let volume = |name: &str| {
-        let (ids, mounted, filesystem) = (vec!["MADE-UP".into()], Some(name.into()), "exFAT".into());
+        // A folder to stand in for what is on it, for trying the file lists.
+        let folder = std::env::var_os("CATALOGR_PLUG_FOLDER").map_or_else(|| name.into(), Into::into);
+        let (ids, mounted, filesystem) = (vec!["MADE-UP".into()], Some(folder), "exFAT".into());
         vec![Volume { name: name.into(), ids, mounted, free: Some(12_000_000_000), filesystem }]
     };
     let plugged = Plugged { key: MADE_UP.into(), usb_serial: "MADEUP0001".into(), ..Default::default() };
@@ -106,7 +108,16 @@ impl Catalogr {
             found.extend(self.plugged.iter().filter(|p| p.key == MADE_UP).cloned());
         }
         let new: Vec<Plugged> = found.iter().filter(|p| !self.plugged.iter().any(|old| same(old, p))).cloned().collect();
+        // One that was in already and has only now mounted.
+        let mounted = |p: &Plugged| p.volumes.iter().filter_map(|v| v.mounted.clone()).collect::<Vec<_>>();
+        let since = found.iter().filter(|p| self.plugged.iter().any(|old| same(old, p) && mounted(old) != mounted(p))).cloned().collect::<Vec<_>>();
         self.plugged = found;
+        self.stop_listing_gone();
+        for plugged in since {
+            if let Match::Known(id) = find_drive(&plugged, &self.contents.drives) {
+                self.list_if_wanted(&id, cx);
+            }
+        }
         // A form for a drive that has been pulled out again has nothing to say.
         if self.adding.as_ref().is_some_and(|a| a.from.as_ref().is_some_and(|key| !self.plugged.iter().any(|p| p.key == *key))) {
             self.adding = None;
@@ -140,6 +151,7 @@ impl Catalogr {
         self.sync_soon(cx);
         self.reload(result, cx);
         self.name_model(id, plugged, cx);
+        self.list_if_wanted(id, cx);
     }
 
     /// Gives a drive without a model the one its own report points to, when there is no doubt.
@@ -179,7 +191,11 @@ impl Catalogr {
         let lines = self.plugged.iter().map(|plugged| {
             let known = self.known(plugged).map(|d| (d.id.clone(), d.title()));
             let (name, under) = match &known {
-                Some((_, title)) => (title.clone(), space(plugged)),
+                Some((id, title)) => {
+                    let found = self.listing.running.as_ref().filter(|r| r.drive == *id).map(|r| r.found.load(std::sync::atomic::Ordering::Relaxed));
+                    let under = found.map_or_else(|| space(plugged), |found| format!("Listing files, {}\u{2026}", catalogr_core::count(found, "file")));
+                    (title.clone(), under)
+                }
                 None => (reported(plugged), "Not in the library".into()),
             };
             let (key, ring, hover) = (plugged.key.clone(), t.accent, t.hover);

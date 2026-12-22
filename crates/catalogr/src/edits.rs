@@ -95,6 +95,7 @@ impl Catalogr {
         match read {
             Ok(contents) => {
                 self.contents = contents;
+                self.files.rows = None;
                 if let Screen::Place(id) = &self.screen
                     && !self.contents.places.iter().any(|p| p.id == *id)
                 {

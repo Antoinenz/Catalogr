@@ -421,3 +421,91 @@ fn pairing_sends_the_library_and_edits_follow(cx: &mut TestAppContext) {
     cx.run_until_parked();
     app.read_with(cx, |app, _| assert_eq!(app.drive("otis").unwrap().description, "And back"));
 }
+
+#[gpui_kit::test]
+fn a_plugged_in_card_is_listed_and_its_files_can_be_found_later(cx: &mut TestAppContext) {
+    let on_card = tempfile::tempdir().unwrap();
+    let write = |name: &str, bytes: usize| std::fs::write(on_card.path().join(name), vec![0; bytes]).unwrap();
+    std::fs::create_dir_all(on_card.path().join("DCIM/100CANON")).unwrap();
+    write("DCIM/100CANON/IMG_0001.JPG", 3000);
+    write("DCIM/100CANON/IMG_0002.JPG", 4000);
+    write("notes.txt", 5);
+    let card = |volume: &str| {
+        let mut card = card_in_reader(volume);
+        card.volumes[0].mounted = Some(on_card.path().into());
+        card
+    };
+
+    let Open { window, app, folder: _folder } = open_with(cx, false);
+    plug(cx, window, &app, vec![card("1111-1111")]);
+    enter(cx, window, "Alex");
+    cx.run_until_parked();
+    let history = |app: &Catalogr| app.contents.drives[0].history.iter().map(|e| (e.kind, e.note.clone())).collect::<Vec<_>>();
+    app.read_with(cx, |app, _| {
+        assert_eq!((app.contents.lists.len(), app.contents.lists[0].files), (1, 3));
+        assert!(history(app).contains(&(EventKind::Checked, "First list of its files: 3 files, 7 KB".into())), "{:?}", history(app));
+    });
+
+    // Out of the computer, it can still be looked through.
+    plug(cx, window, &app, vec![]);
+    with(cx, window, |window, cx| app.update(cx, |app, cx| app.show_files(None, window, cx)));
+    let shown = |cx: &mut TestAppContext| {
+        // Once to start reading a list, and once to show it.
+        with(cx, window, |_, _| {});
+        cx.run_until_parked();
+        with(cx, window, |_, _| {});
+        app.read_with(cx, |app, _| app.files.rows.as_ref().unwrap().iter().map(|r| (r.name.clone(), r.middle.clone(), r.size.clone())).collect::<Vec<_>>())
+    };
+    let row = |name: &str, middle: &str, size: &str| (name.to_string(), middle.to_string(), size.to_string());
+    assert_eq!(shown(cx), [row("Alex 32 GB", "3 files", "7 KB")]);
+    with(cx, window, |window, cx| app.update(cx, |app, cx| app.open_row(0, window, cx)));
+    assert_eq!(shown(cx), [row("DCIM", "", "7 KB"), row("notes.txt", "", "5 bytes")]);
+    // Down and into the folder, then back out, with the keyboard.
+    with(cx, window, |window, cx| window.press("down", cx));
+    with(cx, window, |window, cx| window.press("right", cx));
+    assert_eq!(shown(cx), [row("100CANON", "", "7 KB")]);
+    with(cx, window, |_, cx| app.update(cx, |app, cx| app.files_up(cx)));
+    assert_eq!(shown(cx)[0].0, "DCIM");
+
+    with(cx, window, |window, cx| app.update(cx, |app, cx| app.search_for("0002", window, cx)));
+    cx.run_until_parked();
+    assert_eq!(shown(cx), [row("IMG_0002.JPG", "Alex 32 GB/DCIM/100CANON", "4 KB")]);
+    // A result opens the folder it is in.
+    with(cx, window, |window, cx| app.update(cx, |app, cx| app.open_row(0, window, cx)));
+    let rows = shown(cx);
+    app.read_with(cx, |app, _| {
+        assert_eq!(app.query.as_ref(), "");
+        assert_eq!(rows[app.files.marked.unwrap()].0, "IMG_0002.JPG");
+    });
+
+    // Back in with a picture less, then with nothing.
+    std::fs::remove_file(on_card.path().join("DCIM/100CANON/IMG_0001.JPG")).unwrap();
+    plug(cx, window, &app, vec![card("1111-1111")]);
+    cx.run_until_parked();
+    app.read_with(cx, |app, _| assert!(history(app).iter().any(|(_, note)| note == "1 file removed earlier today"), "{:?}", history(app)));
+    plug(cx, window, &app, vec![]);
+    std::fs::remove_dir_all(on_card.path().join("DCIM")).unwrap();
+    std::fs::remove_file(on_card.path().join("notes.txt")).unwrap();
+    plug(cx, window, &app, vec![card("1111-1111")]);
+    cx.run_until_parked();
+    app.read_with(cx, |app, _| assert_eq!(history(app)[0], (EventKind::Emptied, "All 2 files are gone".into())));
+}
+
+#[gpui_kit::test]
+fn a_drive_can_be_left_unlisted(cx: &mut TestAppContext) {
+    let on_card = tempfile::tempdir().unwrap();
+    std::fs::write(on_card.path().join("a"), b"a").unwrap();
+    let mut card = card_in_reader("1111-1111");
+    card.volumes[0].mounted = Some(on_card.path().into());
+    let Open { window, app, folder: _folder } = open_with(cx, false);
+    app.update(cx, |app, cx| app.toggle_listing(cx));
+    plug(cx, window, &app, vec![card.clone()]);
+    enter(cx, window, "Alex");
+    cx.run_until_parked();
+    app.read_with(cx, |app, _| assert!(app.contents.lists.is_empty()));
+    // By hand it still can be.
+    let id = app.read_with(cx, |app, _| app.contents.drives[0].id.clone());
+    app.update(cx, |app, cx| app.list_files(&id, cx));
+    cx.run_until_parked();
+    app.read_with(cx, |app, _| assert_eq!(app.contents.lists.len(), 1));
+}

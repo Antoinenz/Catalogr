@@ -12,6 +12,8 @@ use gpui_kit::{
 
 use crate::adding::Adding;
 use crate::edits::{Editing, Field, Target};
+use crate::files::Files;
+use crate::listing::Listing;
 use crate::models::Picking;
 use crate::parts::{Choice, TOOLBAR, button, column, ellipsis, heading, link, menu, named, primary, row, said, value_button};
 use crate::syncing::Syncing;
@@ -29,6 +31,7 @@ gpui_kit::actions!(
         Find,
         OpenDrives,
         OpenCase,
+        OpenFiles,
         AddDrive,
         AddPictures,
         Import,
@@ -53,6 +56,7 @@ pub enum Screen {
     Drives,
     /// The ID of the place.
     Place(String),
+    Files,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -84,6 +88,8 @@ pub struct Catalogr {
     pub notice: Option<Notice>,
     pub update: Option<Update>,
     pub sync: Syncing,
+    pub files: Files,
+    pub listing: Listing,
     /// The models the added picture pack knows.
     pub pack: Pack,
     /// The drives that are plugged in.
@@ -103,6 +109,7 @@ impl Catalogr {
             cx.subscribe(&search, |this, search, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::Change) {
                     this.query = search.read(cx).value().to_string().into();
+                    this.files_changed();
                     cx.notify();
                 }
             }),
@@ -117,6 +124,8 @@ impl Catalogr {
         let sync = Syncing::of(&library);
         Self {
             sync,
+            files: Files::default(),
+            listing: Listing::default(),
             pack,
             plugged: vec![],
             picking: None,
@@ -194,6 +203,7 @@ impl Catalogr {
         self.stop_editing(true, window, cx);
         (self.adding, self.picking, self.sync.panel) = (None, None, None);
         self.screen = screen;
+        self.files_changed();
         self.browse.focus(window, cx);
         cx.notify();
     }
@@ -201,7 +211,7 @@ impl Catalogr {
     /// Selects a drive and makes sure it is on the screen.
     pub fn reveal(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.select(id, window, cx);
-        self.cancel_search(&Cancel, window, cx);
+        self.clear_search(window, cx);
         let Some(drive) = self.drive(id) else { return };
         let (slot, here) = (drive.slot, self.open_place().is_some_and(|p| Some(&p.id) == drive.place.as_ref()));
         if !here {
@@ -236,14 +246,37 @@ impl Catalogr {
     }
 
     fn cancel_search(&mut self, _: &Cancel, window: &mut Window, cx: &mut Context<Self>) {
+        self.clear_search(window, cx);
+    }
+
+    /// Puts words in the search field, as typing them does.
+    #[cfg(test)]
+    pub fn search_for(&mut self, words: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.search.update(cx, |search, cx| search.set_value(words.to_string(), window, cx));
+        self.query = words.to_string().into();
+        self.files_changed();
+        cx.notify();
+    }
+
+    pub fn clear_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.search.update(cx, |search, cx| search.set_value("", window, cx));
         self.query = "".into();
+        self.files_changed();
         self.browse.focus(window, cx);
         cx.notify();
     }
 
     /// Moves the selection to the next row, or to the nearest card in that direction.
     fn step(&mut self, dx: i32, dy: i32, window: &mut Window, cx: &mut Context<Self>) {
+        if self.screen == Screen::Files {
+            match (dx, self.files.marked) {
+                (0, _) => self.files_step(dy, cx),
+                (1, Some(at)) => self.open_row(at, window, cx),
+                (-1, _) => self.files_up(cx),
+                _ => {}
+            }
+            return;
+        }
         let mut next_drive = None;
         match self.open_case().map(|case| case.id.clone()) {
             None if dy != 0 => {
@@ -291,7 +324,7 @@ impl Catalogr {
             .into_iter()
             .map(|(id, name)| {
                 let drives = self.contents.drives.iter().filter(|d| d.place.as_ref() == Some(&id)).count();
-                self.nav(name.into(), drives, Screen::Place(id), t, cx).into_any_element()
+                self.nav(name.into(), Some(drives), Screen::Place(id), t, cx).into_any_element()
             })
             .collect();
         let add = menu(
@@ -309,6 +342,7 @@ impl Catalogr {
             value_button("library-now", "Menu", "Library", t).mx(px(0.)).px(px(8.)).py(px(3.)),
             vec![
                 Choice::new("Sync\u{2026}", |this, window, cx| this.open_sync(window, cx)),
+                Choice::new("List files when a drive is plugged in", |this, _, cx| this.toggle_listing(cx)).ticked(self.lists_by_itself()),
                 Choice::new("Add a picture pack\u{2026}", |this, window, cx| this.choose_pack(window, cx)).apart(),
                 Choice::new("Import\u{2026}", |this, window, cx| this.choose_import(window, cx)),
                 Choice::new("Export everything\u{2026}", |this, window, cx| this.export(false, window, cx)),
@@ -329,7 +363,8 @@ impl Catalogr {
             .px(px(10.))
             .pb(px(10.))
             .child(self.window_handle(cx).h(px(46.)).flex_none())
-            .child(self.nav("Drives".into(), self.contents.drives.len(), Screen::Drives, t, cx))
+            .child(self.nav("Drives".into(), Some(self.contents.drives.len()), Screen::Drives, t, cx))
+            .child(self.nav("Files".into(), None, Screen::Files, t, cx))
             .child(div().px(px(8.)).pt(px(16.)).pb(px(4.)).text_size(px(12.)).text_color(t.dim).child("Kept in"))
             .child(column().id("places").min_h(px(0.)).overflow_y_scroll().children(places))
             .child(row().child(add))
@@ -340,10 +375,14 @@ impl Catalogr {
             .child(row().child(library))
     }
 
-    fn nav(&self, name: SharedString, count: usize, screen: Screen, t: &Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn nav(&self, name: SharedString, count: Option<usize>, screen: Screen, t: &Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let on = screen == self.screen;
         let ring = t.accent;
-        let id = if let Screen::Place(id) = &screen { named("place", id) } else { "drives".into() };
+        let id = match &screen {
+            Screen::Place(id) => named("place", id),
+            Screen::Drives => "drives".into(),
+            Screen::Files => "files".into(),
+        };
         gpui_kit::base::Button::new(id)
             .flex()
             .justify_between()
@@ -358,10 +397,16 @@ impl Catalogr {
             .when(on, |el| el.bg(t.selection))
             .selected(on)
             .aria_selected(on)
-            .accessibility_label(format!("{name}, {count}"))
-            .on_click(cx.listener(move |this, _, window, cx| this.show(screen.clone(), window, cx)))
+            .accessibility_label(count.map_or(name.to_string(), |count| format!("{name}, {count}")))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                // Chosen again, it goes back to the drives.
+                if screen == Screen::Files && this.screen == Screen::Files {
+                    this.files.open = None;
+                }
+                this.show(screen.clone(), window, cx);
+            }))
             .child(ellipsis(name))
-            .child(div().text_size(px(12.)).text_color(t.dim).child(count.to_string()))
+            .children(count.map(|count| div().text_size(px(12.)).text_color(t.dim).child(count.to_string())))
     }
 
     /// An empty area that moves the window, as a title bar does.
@@ -384,8 +429,10 @@ impl Catalogr {
     }
 
     fn toolbar(&mut self, t: &Theme, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let files = self.screen == Screen::Files;
         let title: AnyElement = match self.open_place().map(|p| (p.id.clone(), p.name.clone())) {
             Some((id, name)) => self.place_title(id, name, t, cx),
+            None if files => self.files_title(t, cx),
             None => heading("Drives").text_size(px(15.)).into_any_element(),
         };
         let adding = if self.open_case().is_none() {
@@ -446,7 +493,7 @@ impl Catalogr {
                     .bg(t.field)
                     .child(Input::new(&self.search)),
             )
-            .child(button("add", "Add", t).on_click(cx.listener(move |this, _, window, cx| this.start_adding(adding, None, window, cx))))
+            .when(!files, |el| el.child(button("add", "Add", t).on_click(cx.listener(move |this, _, window, cx| this.start_adding(adding, None, window, cx)))))
     }
 
     /// The name of a place, with what can be done to it.
@@ -535,11 +582,13 @@ impl Render for Catalogr {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = Theme::of(appearance(window));
         let content = match &self.screen {
+            Screen::Files => self.render_files(&t, cx),
             Screen::Drives if self.contents.drives.is_empty() => self.welcome(&t, cx),
             _ if self.open_case().is_some() => self.render_case(&t, window, cx),
             _ => self.render_table(&t, cx),
         };
-        let label: SharedString = self.open_place().map_or("Drives".into(), |p| p.name.clone().into());
+        let elsewhere = if self.screen == Screen::Files { "Files" } else { "Drives" };
+        let label: SharedString = self.open_place().map_or(elsewhere.into(), |p| p.name.clone().into());
         let notice = self.notice(&t, cx);
         row()
             .items_stretch()
@@ -557,6 +606,7 @@ impl Render for Catalogr {
                     this.show(Screen::Place(place.id.clone()), window, cx);
                 }
             }))
+            .on_action(cx.listener(|this, _: &OpenFiles, window, cx| this.show(Screen::Files, window, cx)))
             .on_action(cx.listener(|this, _: &AddDrive, window, cx| {
                 let kind = this.selected_drive().map_or(Kind::HardDrive, |d| d.kind);
                 this.start_adding(kind, None, window, cx);
@@ -595,12 +645,19 @@ impl Render for Catalogr {
                                 // An empty slot has its own use for the key.
                                 if !this.browse.is_focused(window) {
                                     cx.propagate();
+                                } else if this.screen == Screen::Files {
+                                    if let Some(at) = this.files.marked {
+                                        this.open_row(at, window, cx);
+                                    }
                                 } else if let Some(drive) = this.selected.clone() {
                                     this.edit(Target::Drive(drive, Field::Name), window, cx);
                                 }
                             }))
                             .on_action(cx.listener(|this, _: &Delete, _, cx| {
-                                if let Some(drive) = this.selected.clone() {
+                                // A drive isn't deleted from among its files.
+                                if this.screen == Screen::Files {
+                                    this.files_up(cx);
+                                } else if let Some(drive) = this.selected.clone() {
                                     this.delete_drive(&drive, cx);
                                 }
                             }))

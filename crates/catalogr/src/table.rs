@@ -97,7 +97,7 @@ impl Catalogr {
         let d = &self.contents.drives[drive];
         let selected = self.is_selected(d);
         let (id, what) = (d.id.clone(), caption_of(d));
-        let checked = d.last_checked().map(date_text).unwrap_or_default();
+        let checked = self.contents.last_checked(d).map(date_text).unwrap_or_default();
         let (hover, quiet) = (t.hover, d.description == "Empty");
         TableRow::new(named("row", &d.id), ix + 1)
             .aria_label(spoken(d))

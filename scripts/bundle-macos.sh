@@ -29,6 +29,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>${version}</string>
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSRemovableVolumesUsageDescription</key><string>Catalogr lists the names of the files on your drives and cards, so you can find them when they are put away.</string>
+  <key>NSNetworkVolumesUsageDescription</key><string>Catalogr lists the names of the files on your drives, so you can find them later.</string>
   <key>NSHumanReadableCopyright</key><string>Copyright 2026 Antoine Rossi. MIT licence.</string>
 </dict>
 </plist>

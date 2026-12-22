@@ -355,7 +355,7 @@ impl Catalogr {
     }
 }
 
-/// Rounds until both sides have everything, and then the pictures.
+/// Rounds until both sides have everything, and then the pictures and file lists.
 async fn round_trips(this: &WeakEntity<Catalogr>, server: &Server, cx: &mut AsyncApp) -> Result<()> {
     let closed = "the window closed";
     // Far more than a library of drives needs, and no chance of going round for ever.
@@ -384,12 +384,19 @@ async fn round_trips(this: &WeakEntity<Catalogr>, server: &Server, cx: &mut Asyn
             break;
         }
     }
-    let (folder, hashes) = this.update(cx, |this, _| (this.library.folder().join("pictures"), this.library.picture_hashes())).ok().context(closed)?;
-    let (asking, hashes) = (server.clone(), hashes?);
-    let came = cx.background_spawn(async move { asking.exchange_pictures(&folder, &hashes) }).await?;
-    if came > 0 {
-        _ = this.update(cx, |_, cx| {
+    let files = this.update(cx, |this, _| {
+        let library = &this.library;
+        anyhow::Ok([(library.folder().join("pictures"), library.picture_hashes()?), (library.lists_folder(), library.list_hashes()?)])
+    });
+    let [(pictures, picture_hashes), (lists, list_hashes)] = files.ok().context(closed)??;
+    let asking = server.clone();
+    let (came_pictures, came_lists) = cx
+        .background_spawn(async move { anyhow::Ok((asking.exchange_files(&pictures, &picture_hashes)?, asking.exchange_files(&lists, &list_hashes)?)) })
+        .await?;
+    if came_pictures + came_lists > 0 {
+        _ = this.update(cx, |this, cx| {
             cx.global_mut::<Pictures>().look_again();
+            this.files.rows = None;
             cx.notify();
         });
     }

@@ -1,7 +1,7 @@
 //! Two libraries and a server, over real HTTP.
 use std::{net::SocketAddr, path::Path};
 
-use catalogr_core::{Change, Drive, Kind, Library, add_drive, new_id};
+use catalogr_core::{Change, Drive, Entry, Kind, Library, Walked, add_drive, new_id};
 use catalogr_server::{Accounts, Server, library_folder, router};
 use catalogr_sync::{Server as Remote, sync_all};
 use tempfile::{TempDir, tempdir};
@@ -82,6 +82,21 @@ fn what_one_computer_does_reaches_the_other() {
     sync_all(&mut b).unwrap();
     assert!(!sync_all(&mut b).unwrap());
     assert_eq!(before.1, b.changes_since(0).unwrap().1);
+}
+
+#[test]
+fn lists_of_files_reach_the_other_computer() {
+    let server = serve(tempdir().unwrap());
+    let (_a, mut a) = server.library("Mac");
+    let (_b, mut b) = server.library("Windows");
+    let drive = card("Ultra");
+    a.commit(add_drive(&drive)).unwrap();
+    let entry = Entry { path: "holiday.mov".into(), folder: false, size: 9, modified: 0 };
+    a.add_list(&drive.id, &["1111-1111".into()], "EOS", Walked { entries: vec![entry.clone()], unread: 0 }, "2026-12-22T10:00:00").unwrap();
+    sync_all(&mut a).unwrap();
+    assert!(sync_all(&mut b).unwrap());
+    let list = b.contents().unwrap().lists[0].clone();
+    assert_eq!(b.entries(&list).unwrap().unwrap(), [entry]);
 }
 
 #[test]

@@ -12,6 +12,8 @@ mod app;
 mod case;
 mod details;
 mod edits;
+mod files;
+mod listing;
 mod models;
 mod parts;
 mod pictures;
@@ -28,7 +30,7 @@ use std::path::PathBuf;
 use anyhow::{Context as _, Result, bail};
 use app::{
     About, AddDrive, AddPictures, Cancel, Catalogr, Delete, Down, Export, ExportSpreadsheet, Find, Import, Left, LookForUpdates, Next, OpenCase, OpenDrives,
-    OpenSync, Previous, Quit, Redo, Rename, Right, Undo, Up,
+    OpenFiles, OpenSync, Previous, Quit, Redo, Rename, Right, Undo, Up,
 };
 use catalogr_core::Library;
 use gpui_kit::prelude::*;
@@ -174,6 +176,7 @@ fn open(library: Result<(catalogr_core::Contents, Library)>) {
             KeyBinding::new(command!("f"), Find, Some("Catalogr")),
             KeyBinding::new(command!("1"), OpenDrives, Some("Catalogr")),
             KeyBinding::new(command!("2"), OpenCase, Some("Catalogr")),
+            KeyBinding::new(command!("3"), OpenFiles, Some("Catalogr")),
             KeyBinding::new(command!("n"), AddDrive, Some("Catalogr")),
             KeyBinding::new(command!("z"), Undo, Some("Catalogr")),
             KeyBinding::new(command!("shift-z"), Redo, Some("Catalogr")),
@@ -216,7 +219,7 @@ fn open(library: Result<(catalogr_core::Contents, Library)>) {
                 MenuItem::separator(),
                 MenuItem::action("Find", Find),
             ]),
-            Menu::new("View").items([MenuItem::action("Drives", OpenDrives), MenuItem::action("Card case", OpenCase)]),
+            Menu::new("View").items([MenuItem::action("Drives", OpenDrives), MenuItem::action("Card case", OpenCase), MenuItem::action("Files", OpenFiles)]),
         ]);
 
         let options = WindowOptions {

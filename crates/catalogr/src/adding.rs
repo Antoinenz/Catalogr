@@ -178,6 +178,9 @@ impl Catalogr {
         if self.commit(changes, cx) {
             self.adding = None;
             self.reveal(&drive.id, window, cx);
+            if !drive.idents.is_empty() {
+                self.list_if_wanted(&drive.id, cx);
+            }
         }
     }
 

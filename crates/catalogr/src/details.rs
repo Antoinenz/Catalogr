@@ -1,11 +1,14 @@
 //! The panel on the right. Values are text until they are clicked.
-use catalogr_core::{Drive, EventKind, IdKind, Kind, State, date_text};
+use std::sync::atomic::Ordering;
+
+use catalogr_core::{Drive, EventKind, FileList, IdKind, Kind, State, count, date_text, size_text};
 use gpui_kit::base::Button;
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, ExternalPaths, FontWeight, SharedString, Window, div, px};
 
 use crate::app::Catalogr;
 use crate::edits::{Field, Target};
+use crate::files::Open;
 use crate::parts::{Choice, column, heading, line, link, menu, named, portrait, row, said, value_button};
 use crate::theme::Theme;
 
@@ -94,6 +97,10 @@ impl Catalogr {
             facts = facts.child(fact("Size", div().when(unknown, |el| el.text_color(t.dim)).child(size).into_any_element(), t));
         }
 
+        if let Some(files) = self.files_fact(d, t, cx) {
+            facts = facts.child(fact("Files", files, t));
+        }
+
         let kinds = Kind::ALL.iter().map(|&kind| {
             let id = d.id.clone();
             Choice::new(kind.name(), move |this, _, cx| this.set_kind(&id, kind, cx)).ticked(kind == d.kind)
@@ -134,6 +141,16 @@ impl Catalogr {
                 more.push(Choice::new(label, move |this, window, cx| this.edit(target.clone(), window, cx)));
             }
         }
+        let (id, listed) = (d.id.clone(), d.no_list);
+        let listing = if listed { "List its files when plugged in" } else { "Don't list its files" };
+        more.push(Choice::new(listing, move |this, _, cx| {
+            this.set(&id, "listing", (!listed).then_some("off"), cx);
+            if listed {
+                this.list_files(&id, cx);
+            } else if this.listing.running.as_ref().is_some_and(|r| r.drive == id) {
+                this.stop_listing(cx);
+            }
+        }));
         let id = d.id.clone();
         if d.is_out() {
             more.push(Choice::new("Put it back in its place", move |this, _, cx| this.set(&id, "now_in", "", cx)));
@@ -157,6 +174,42 @@ impl Catalogr {
         let id = d.id.clone();
         more.push(Choice::new("Delete this drive", move |this, _, cx| this.delete_drive(&id, cx)).apart());
         facts.child(row().pl(px(86.)).child(menu("more", link("more-now", "More", t), more, t, cx)))
+    }
+
+    /// What is on it, and listing it while it is plugged in.
+    fn files_fact(&mut self, d: &Drive, t: &Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let lists: Vec<FileList> = self.contents.current_lists(&d.id).into_iter().cloned().collect();
+        let can_list = self.plugged_as(&d.id).is_some_and(|p| p.volumes.iter().any(|v| v.mounted.is_some()));
+        let listing = self.is_listing(&d.id);
+        if lists.is_empty() && !can_list && !listing {
+            return None;
+        }
+        let mut value = column();
+        for list in &lists {
+            let what = format!("{}, {}", count(list.files, "file"), size_text(list.bytes));
+            let id = list.id.clone();
+            let open = value_button(named("files", &list.id), "Files", what, t)
+                .on_click(cx.listener(move |this, _, window, cx| this.show_files(Some(Open { list: id.clone(), folder: String::new() }), window, cx)));
+            let day = date_text(list.taken.split('T').next().unwrap_or_default());
+            let day = if day == "Today" { "today".into() } else { day };
+            // Which volume, when there is more than one.
+            let which = if lists.len() > 1 && !list.name.is_empty() { format!("{}, listed {day}", list.name) } else { format!("Listed {day}") };
+            let unread = (list.unread > 0).then(|| format!("{} couldn't be read", count(list.unread, "folder")));
+            let under = [Some(which), unread].into_iter().flatten().collect::<Vec<_>>().join(". ");
+            value = value.child(open).child(div().text_color(t.dim).text_size(px(12.)).child(said(named("listed", &list.id), under)));
+        }
+        if let Some(running) = self.listing.running.as_ref().filter(|r| r.drive == d.id) {
+            let found = format!("Listing, {}\u{2026}", count(running.found.load(Ordering::Relaxed), "file"));
+            let stop = link("stop-listing", "Stop", t).on_click(cx.listener(|this, _, _, cx| this.stop_listing(cx)));
+            value = value.child(row().gap(px(8.)).child(said("listing", found)).child(stop));
+        } else if listing {
+            value = value.child(div().text_color(t.dim).child(said("waiting", "Waiting to be listed")));
+        } else if can_list {
+            let id = d.id.clone();
+            let label = if lists.is_empty() { "List them" } else { "List again" };
+            value = value.child(row().child(link("list-now", label, t).on_click(cx.listener(move |this, _, _, cx| this.list_files(&id, cx)))));
+        }
+        Some(value.into_any_element())
     }
 
     fn history(&mut self, d: &Drive, t: &Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
