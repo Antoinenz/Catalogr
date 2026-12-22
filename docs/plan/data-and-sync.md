@@ -93,7 +93,7 @@ A plain scan is fast enough, so there is no search index. Lists are unpacked in 
 - A list that is the same as the one before only moves its date on. One that differs is kept next to it, and the history gets the counts of files added, removed and changed. A change of an exact number of quarter hours in a file's date isn't counted, since some filesystems keep local time.
 - A volume that had files and now has none is written down as emptied.
 - The last five lists of a volume are kept. Of a volume that has since been formatted, the last one.
-- System folders such as `.Spotlight-V100`, `System Volume Information` and the trash are skipped, and so are the Mac's `._` files. Links aren't followed. Folders that can't be read are counted.
+- System folders such as `.Spotlight-V100`, `System Volume Information` and the trash are skipped, and so are the Mac's `._` files. A Time Machine backup folder is listed but not gone into. Links aren't followed. Folders that can't be read are counted.
 - A drive the app is sure about is listed when it is plugged in, while the app is open. This can be turned off for one drive or for all.
 - Stop ends a listing, and so does pulling the drive out. The half-made list is thrown away.
 

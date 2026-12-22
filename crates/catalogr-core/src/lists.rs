@@ -325,7 +325,8 @@ impl Library {
         let used: HashSet<String> = self.list_hashes()?.into_iter().collect();
         let Ok(files) = fs::read_dir(self.lists_folder()) else { return Ok(()) };
         for file in files.flatten() {
-            if file.file_name().to_str().is_some_and(|name| !used.contains(name)) {
+            // Only whole lists. One with another name may be half way here from the server.
+            if file.file_name().to_str().is_some_and(|name| !used.contains(name) && self.list_path(name).is_some()) {
                 // Left for next time if it can't be.
                 _ = fs::remove_file(file.path());
             }

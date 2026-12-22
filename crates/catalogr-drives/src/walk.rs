@@ -58,7 +58,8 @@ pub fn walk(root: &Path, stop: &AtomicBool, found: &AtomicU64) -> Result<Walked>
             }
             let path = if folder.is_empty() { name } else { format!("{folder}/{name}") };
             let modified = meta.modified().ok().and_then(|time| time.duration_since(UNIX_EPOCH).ok()).map_or(0, |since| since.as_secs() as i64);
-            if meta.is_dir() {
+            // A Time Machine backup is millions of entries, the same files over and over.
+            if meta.is_dir() && !path.eq_ignore_ascii_case("Backups.backupdb") {
                 waiting.push(path.clone());
             }
             let size = if meta.is_dir() { 0 } else { meta.len() };
@@ -81,7 +82,7 @@ mod tests {
     fn a_folder_is_listed_without_what_the_system_put_there() {
         let folder = tempfile::tempdir().unwrap();
         let root = folder.path();
-        for made in ["DCIM/100", ".Spotlight-V100", "System Volume Information", ".Trash-1000", "Empty 💾"] {
+        for made in ["DCIM/100", ".Spotlight-V100", "System Volume Information", ".Trash-1000", "Empty 💾", "Backups.backupdb/Mac"] {
             fs::create_dir_all(root.join(made)).unwrap();
         }
         for (file, bytes) in [("DCIM/100/a.jpg", 3), ("DCIM/100/._a.jpg", 1), (".DS_Store", 1), (".Spotlight-V100/x", 1), ("notes.txt", 0)] {
@@ -95,9 +96,10 @@ mod tests {
         let walked = walk(root, &stop, &found).unwrap();
         let mut paths: Vec<(String, u64)> = walked.entries.iter().map(|e| (e.path.clone(), e.size)).collect();
         paths.sort();
-        let expected = [("DCIM", 0), ("DCIM/100", 0), ("DCIM/100/a.jpg", 3), ("Empty 💾", 0), ("notes.txt", 0)];
+        // A Time Machine backup is named and not gone into.
+        let expected = [("Backups.backupdb", 0), ("DCIM", 0), ("DCIM/100", 0), ("DCIM/100/a.jpg", 3), ("Empty 💾", 0), ("notes.txt", 0)];
         assert_eq!(paths, expected.map(|(path, size)| (path.to_string(), size)));
-        assert_eq!((found.into_inner(), walked.unread), (5, 0));
+        assert_eq!((found.into_inner(), walked.unread), (6, 0));
 
         stop.store(true, Ordering::Relaxed);
         assert!(walk(root, &stop, &AtomicU64::new(0)).is_err());
