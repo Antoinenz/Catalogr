@@ -6,7 +6,7 @@ use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    CASE_LAYOUT, Contents, Drive, Event, EventKind, Ident, Kind, Library, Place, SavedName, Slot, State, add_drive, add_place, add_saved_name, new_id,
+    CASE_LAYOUT, Contents, Drive, Event, EventKind, Ident, Kind, Library, Place, SavedName, Slot, State, add_drive, add_place, add_saved_name, hash, new_id,
     parse_size, size_text,
 };
 
@@ -159,7 +159,14 @@ impl Library {
             if let Some(place) = places.iter().find(|p| p.name == name) {
                 return place.id.clone();
             }
-            let place = Place { id: new_id(), name: name.into(), layout: card_case.then(|| CASE_LAYOUT.into()) };
+            // Made from the name, so that the same file imported on two computers that sync
+            // later makes one place and not two. Not if another place has taken that ID and
+            // been renamed since.
+            let mut id = hash(format!("place:{name}").as_bytes());
+            if places.iter().any(|p| p.id == id) {
+                id = new_id();
+            }
+            let place = Place { id, name: name.into(), layout: card_case.then(|| CASE_LAYOUT.into()) };
             changes.extend(add_place(&place));
             places.push(place);
             places.last().unwrap().id.clone()
@@ -212,7 +219,7 @@ impl Library {
         changes.extend(drives.iter().flat_map(add_drive));
         for name in file.saved_names {
             if !here.saved_names.iter().any(|saved| saved.name == name) {
-                changes.extend(add_saved_name(&SavedName { id: new_id(), name }));
+                changes.extend(add_saved_name(&SavedName { id: hash(format!("saved name:{name}").as_bytes()), name }));
             }
         }
         self.commit(changes)?;

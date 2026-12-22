@@ -166,6 +166,13 @@ fn an_export_can_be_imported_elsewhere() {
 
     assert_eq!(library_b.import(&file).unwrap(), Imported { drives: 0, already_here: 2 });
     assert_eq!(library_b.contents().unwrap().saved_names.len(), 1);
+
+    // The same file imported on another computer, and the two synced: still one of each place.
+    let (_c, mut library_c) = self::library();
+    library_c.import(&file).unwrap();
+    library_c.merge(&library_b.changes_after(0, 1000).unwrap().0).unwrap();
+    let merged = library_c.contents().unwrap();
+    assert_eq!((merged.places.len(), merged.saved_names.len()), (1, 1));
     library_b.undo().unwrap();
     assert_eq!(library_b.contents().unwrap(), Contents::default());
 }
