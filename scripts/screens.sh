@@ -43,7 +43,14 @@ commands() {
     echo "quit"
 }
 commands | ./target/debug/catalogr --library "$library"
-for name in case underneath table adding; do
+# A card that has just been plugged in. The drives of this computer are really read first.
+plugged() {
+    echo "wait 8000"
+    picture plugged
+    echo "quit"
+}
+plugged | CATALOGR_PLUG=card:31914983424 ./target/debug/catalogr --library "$library"
+for name in case underneath table adding plugged; do
     size=$(wc -c <"screens/$name.png")
     if [ "$size" -lt 20000 ]; then
         echo "screens/$name.png is blank" >&2
