@@ -12,6 +12,9 @@ use crate::theme::Theme;
 impl Catalogr {
     pub fn render_details(&mut self, t: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let panel = column().id("details").w(px(292.)).h_full().flex_none().border_l_1().border_color(t.line).px(px(16.)).py(px(14.)).overflow_y_scroll();
+        if self.sync.panel.is_some() {
+            return panel.child(self.render_sync(t, window, cx)).into_any_element();
+        }
         if self.adding.is_some() {
             return panel.child(self.render_adding(t, window, cx)).into_any_element();
         }

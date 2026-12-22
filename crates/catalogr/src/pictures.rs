@@ -85,6 +85,11 @@ impl Pictures {
         Self { folder, ..Default::default() }
     }
 
+    /// Looks again for files that weren't there, such as ones that have just arrived from a server.
+    pub fn look_again(&mut self) {
+        self.scaled.retain(|_, scaled| scaled.is_some());
+    }
+
     fn bytes(&self) -> usize {
         self.scaled.values().flatten().map(|scaled| bytes(&scaled.image)).sum()
     }

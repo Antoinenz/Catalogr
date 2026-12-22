@@ -11,6 +11,7 @@ authors.workspace = true
 anyhow.workspace = true
 catalogr-core.workspace = true
 catalogr-drives.workspace = true
+catalogr-sync = { workspace = true, features = ["client"] }
 catalogr-update.workspace = true
 dirs = "6"
 gpui-kit.workspace = true
@@ -23,6 +24,9 @@ winresource = "0.1"
 driver = ["gpui-kit/driver"]
 
 [dev-dependencies]
+axum = "0.8"
+catalogr-server = { path = "../catalogr-server" }
+tokio = { version = "1", features = ["net", "rt-multi-thread"] }
 gpui-kit = { workspace = true, features = ["test-support"] }
 tempfile = "3"
 

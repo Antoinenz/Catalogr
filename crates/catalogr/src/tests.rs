@@ -371,3 +371,53 @@ fn a_form_for_a_drive_that_is_pulled_out_closes(cx: &mut TestAppContext) {
     plug(cx, window, &app, vec![]);
     app.read_with(cx, |app, _| assert!(app.adding.is_none() && app.contents.drives.is_empty()));
 }
+
+/// A server on this computer, as long as the runtime is kept.
+fn server() -> (String, TempDir, tokio::runtime::Runtime) {
+    let (data, runtime) = (tempfile::tempdir().unwrap(), tokio::runtime::Runtime::new().unwrap());
+    let server = catalogr_server::Server::open(data.path()).unwrap();
+    let listener = runtime.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    runtime.spawn(async move { axum::serve(listener, catalogr_server::router(server)).await.unwrap() });
+    (url, data, runtime)
+}
+
+#[gpui_kit::test]
+fn pairing_sends_the_library_and_edits_follow(cx: &mut TestAppContext) {
+    let (url, data, _runtime) = server();
+    let code = || catalogr_server::Accounts::open(data.path()).unwrap().new_code().unwrap();
+    let Open { window, app, folder: _folder } = open_with(cx, true);
+    with(cx, window, |window, cx| app.update(cx, |app, cx| app.open_sync(window, cx)));
+    // The address field has the focus.
+    with(cx, window, |window, cx| window.input(&url, cx));
+    with(cx, window, |window, cx| window.press("tab", cx));
+    let first = code();
+    enter(cx, window, &first);
+    cx.run_until_parked();
+    app.read_with(cx, |app, _| {
+        assert!(app.sync.server.is_some(), "not paired");
+        assert_eq!(app.sync.problem, None);
+    });
+
+    // A second computer gets everything, and then what changes here.
+    let other = tempfile::tempdir().unwrap();
+    let mut library = Library::open(other.path()).unwrap();
+    catalogr_sync::Server::pair(&url, &code(), "Other").unwrap().keep(&library).unwrap();
+    catalogr_sync::sync_all(&mut library).unwrap();
+    assert_eq!(library.contents().unwrap().drives.len(), 21);
+    assert!(library.contents().unwrap().drives.iter().any(|d| d.picture.as_ref().is_some_and(|hash| library.picture_path(hash).unwrap().exists())));
+
+    app.update(cx, |app, cx| app.set("otis", "description", "Sent along", cx));
+    cx.executor().advance_clock(std::time::Duration::from_secs(3));
+    cx.run_until_parked();
+    catalogr_sync::sync_all(&mut library).unwrap();
+    let described = |library: &Library| library.contents().unwrap().drives.into_iter().find(|d| d.id == "otis").unwrap().description;
+    assert_eq!(described(&library), "Sent along");
+
+    // And the other way round.
+    library.commit(vec![catalogr_core::Change::drive("otis", "description", "And back")]).unwrap();
+    catalogr_sync::sync_all(&mut library).unwrap();
+    app.update(cx, |app, cx| app.sync_now(cx));
+    cx.run_until_parked();
+    app.read_with(cx, |app, _| assert_eq!(app.drive("otis").unwrap().description, "And back"));
+}

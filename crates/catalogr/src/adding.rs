@@ -53,7 +53,7 @@ impl Catalogr {
         });
         let [name, size, description, serial, model] = fields;
         name.update(cx, |input, cx| input.focus(window, cx));
-        self.picking = None;
+        (self.picking, self.sync.panel) = (None, None);
         self.adding = Some(Adding {
             kind,
             place,

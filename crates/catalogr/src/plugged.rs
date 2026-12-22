@@ -137,6 +137,7 @@ impl Catalogr {
         let Some(drive) = self.drive(id) else { return };
         let changes = catalogr_core::remember(drive, plugged, &today());
         let result = self.library.record_quietly(changes);
+        self.sync_soon(cx);
         self.reload(result, cx);
         self.name_model(id, plugged, cx);
     }

@@ -11,6 +11,22 @@ fn now() -> Date {
     jiff::Zoned::now().date()
 }
 
+/// This moment on this computer, such as `2026-12-22T21:05:00`.
+pub fn now_stamp() -> String {
+    jiff::Zoned::now().strftime("%Y-%m-%dT%H:%M:%S").to_string()
+}
+
+/// "21:05" for a moment today, and "21:05 on 14 Dec" for an earlier one.
+pub fn stamp_text(stamp: &str) -> String {
+    stamp_on(stamp, now())
+}
+
+fn stamp_on(stamp: &str, now: Date) -> String {
+    let Some((date, time)) = stamp.split_once('T') else { return stamp.into() };
+    let time = time.get(..5).unwrap_or(time);
+    if date == now.to_string() { time.into() } else { format!("{time} on {}", text_on(date, now)) }
+}
+
 /// "Today", "14 Dec", "14 Dec 2025", "Aug", "Aug 2025" or "2024".
 pub fn date_text(date: &str) -> String {
     text_on(date, now())
@@ -126,5 +142,13 @@ mod tests {
         for date in ["2026-12-21", "2026-12-14", "2025-12-30", "2026-08", "2019-02", "2024"] {
             assert_eq!(parse_on(&text_on(date, NOW), NOW).as_deref(), Some(date));
         }
+    }
+
+    #[test]
+    fn a_moment_is_its_time_and_the_day_if_it_isnt_today() {
+        let now = Date::new(2026, 12, 22).unwrap();
+        assert_eq!(stamp_on("2026-12-22T21:05:33", now), "21:05");
+        assert_eq!(stamp_on("2026-12-14T08:00:00", now), "08:00 on 14 Dec");
+        assert_eq!(stamp_on("nonsense", now), "nonsense");
     }
 }

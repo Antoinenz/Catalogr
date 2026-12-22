@@ -14,6 +14,7 @@ use crate::adding::Adding;
 use crate::edits::{Editing, Field, Target};
 use crate::models::Picking;
 use crate::parts::{Choice, TOOLBAR, button, column, ellipsis, heading, link, menu, named, primary, row, said, value_button};
+use crate::syncing::Syncing;
 use crate::table::Line;
 use crate::theme::Theme;
 use crate::updates::Update;
@@ -24,6 +25,7 @@ gpui_kit::actions!(
         Quit,
         About,
         LookForUpdates,
+        OpenSync,
         Find,
         OpenDrives,
         OpenCase,
@@ -81,6 +83,7 @@ pub struct Catalogr {
     pub adding: Option<Adding>,
     pub notice: Option<Notice>,
     pub update: Option<Update>,
+    pub sync: Syncing,
     /// The models the added picture pack knows.
     pub pack: Pack,
     /// The drives that are plugged in.
@@ -111,7 +114,9 @@ impl Catalogr {
         browse.focus(window, cx);
         let case = contents.places.iter().find(|p| p.layout.is_some());
         let pack = Pack::open(library.folder());
+        let sync = Syncing::of(&library);
         Self {
+            sync,
             pack,
             plugged: vec![],
             picking: None,
@@ -179,8 +184,7 @@ impl Catalogr {
 
     pub fn select(&mut self, drive: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.stop_editing(true, window, cx);
-        self.adding = None;
-        self.picking = None;
+        (self.adding, self.picking, self.sync.panel) = (None, None, None);
         self.selected = Some(drive.into());
         self.browse.focus(window, cx);
         cx.notify();
@@ -188,8 +192,7 @@ impl Catalogr {
 
     pub fn show(&mut self, screen: Screen, window: &mut Window, cx: &mut Context<Self>) {
         self.stop_editing(true, window, cx);
-        self.adding = None;
-        self.picking = None;
+        (self.adding, self.picking, self.sync.panel) = (None, None, None);
         self.screen = screen;
         self.browse.focus(window, cx);
         cx.notify();
@@ -305,7 +308,8 @@ impl Catalogr {
             "library",
             value_button("library-now", "Menu", "Library", t).mx(px(0.)).px(px(8.)).py(px(3.)),
             vec![
-                Choice::new("Add a picture pack\u{2026}", |this, window, cx| this.choose_pack(window, cx)),
+                Choice::new("Sync\u{2026}", |this, window, cx| this.open_sync(window, cx)),
+                Choice::new("Add a picture pack\u{2026}", |this, window, cx| this.choose_pack(window, cx)).apart(),
                 Choice::new("Import\u{2026}", |this, window, cx| this.choose_import(window, cx)),
                 Choice::new("Export everything\u{2026}", |this, window, cx| this.export(false, window, cx)),
                 Choice::new("Export a spreadsheet\u{2026}", |this, window, cx| this.export(true, window, cx)),
@@ -331,6 +335,7 @@ impl Catalogr {
             .child(row().child(add))
             .children(self.render_plugged(t, cx))
             .child(div().flex_1())
+            .children(self.render_sync_trouble(t, cx))
             .children(self.render_update(t, cx).map(|update| row().child(update)))
             .child(row().child(library))
     }
@@ -557,6 +562,7 @@ impl Render for Catalogr {
                 this.start_adding(kind, None, window, cx);
             }))
             .on_action(cx.listener(|this, _: &AddPictures, window, cx| this.choose_pack(window, cx)))
+            .on_action(cx.listener(|this, _: &OpenSync, window, cx| this.open_sync(window, cx)))
             .on_action(cx.listener(|this, _: &Import, window, cx| this.choose_import(window, cx)))
             .on_action(cx.listener(|this, _: &Export, window, cx| this.export(false, window, cx)))
             .on_action(cx.listener(|this, _: &ExportSpreadsheet, window, cx| this.export(true, window, cx)))

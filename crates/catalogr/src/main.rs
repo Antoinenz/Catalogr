@@ -16,6 +16,7 @@ mod models;
 mod parts;
 mod pictures;
 mod plugged;
+mod syncing;
 mod table;
 #[cfg(test)]
 mod tests;
@@ -27,7 +28,7 @@ use std::path::PathBuf;
 use anyhow::{Context as _, Result, bail};
 use app::{
     About, AddDrive, AddPictures, Cancel, Catalogr, Delete, Down, Export, ExportSpreadsheet, Find, Import, Left, LookForUpdates, Next, OpenCase, OpenDrives,
-    Previous, Quit, Redo, Rename, Right, Undo, Up,
+    OpenSync, Previous, Quit, Redo, Rename, Right, Undo, Up,
 };
 use catalogr_core::Library;
 use gpui_kit::prelude::*;
@@ -40,6 +41,8 @@ Usage: catalogr [options]
   --library <folder>  Open the library in this folder
   --pictures <folder> Add a folder of product pictures with a catalog.sqlite, then quit
   --drives            Say what is plugged in, then quit
+  --pair <server> <code>  Pair this library with a sync server, sync, then quit
+  --sync              Sync with the server now, then quit
   --import <file>     Import a library.json that Catalogr exported, then quit
   --update            Install the latest version, then quit
   --version           Print the version
@@ -50,6 +53,9 @@ struct Options {
     library: Option<PathBuf>,
     import: Option<PathBuf>,
     pictures: Option<PathBuf>,
+    /// The server's address and a code from it.
+    pair: Option<(String, String)>,
+    sync: bool,
 }
 
 impl Options {
@@ -77,6 +83,15 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options> {
             "--library" => &mut options.library,
             "--import" => &mut options.import,
             "--pictures" => &mut options.pictures,
+            "--pair" => {
+                let needs = "--pair needs the server's address and a code after it";
+                options.pair = Some((args.next().context(needs)?, args.next().context(needs)?));
+                continue;
+            }
+            "--sync" => {
+                options.sync = true;
+                continue;
+            }
             _ if arg.starts_with("-psn_") => continue, // Older versions of macOS add this when an app is opened.
             _ => bail!("there is no option '{arg}'\n\n{HELP}"),
         };
@@ -107,10 +122,19 @@ fn main() {
             let done = Library::add_pack(folder, library.folder(), pictures::prepare_product)?;
             println!("Added {} models with {} pictures.", done.models, done.pictures);
         }
+        if options.pair.is_some() || options.sync {
+            let mut library = options.library()?;
+            if let Some((server, code)) = &options.pair {
+                catalogr_sync::Server::pair(server, code, &catalogr_sync::computer_name())?.keep(&library)?;
+                println!("Paired.");
+            }
+            catalogr_sync::sync_all(&mut library)?;
+            println!("Synced. The library has {}.", edits::count(library.contents()?.drives.len()));
+        }
         Ok(options)
     };
     match run() {
-        Ok(options) if options.import.is_some() || options.pictures.is_some() => {}
+        Ok(options) if options.import.is_some() || options.pictures.is_some() || options.pair.is_some() || options.sync => {}
         Ok(options) => open(options.library().and_then(|library| Ok((library.contents()?, library)))),
         Err(error) => {
             eprintln!("Catalogr: {error:#}");
@@ -178,6 +202,7 @@ fn open(library: Result<(catalogr_core::Contents, Library)>) {
             Menu::new("File").items([
                 MenuItem::action("Add a drive", AddDrive),
                 MenuItem::action("Add a picture pack\u{2026}", AddPictures),
+                MenuItem::action("Sync\u{2026}", OpenSync),
                 MenuItem::separator(),
                 MenuItem::action("Import\u{2026}", Import),
                 MenuItem::action("Export everything\u{2026}", Export),
@@ -211,6 +236,7 @@ fn open(library: Result<(catalogr_core::Contents, Library)>) {
                 let mut app = Catalogr::new(library, contents, window, cx);
                 app.watch_for_updates(cx);
                 app.watch_for_drives(window, cx);
+                app.start_syncing(cx);
                 app
             }),
             Err(error) => show(options, cx, move |_, _| Stuck(format!("{error:#}."))),

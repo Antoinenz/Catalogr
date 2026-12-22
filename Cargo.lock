@@ -993,13 +993,17 @@ name = "catalogr"
 version = "0.2.2"
 dependencies = [
  "anyhow",
+ "axum",
  "catalogr-core",
  "catalogr-drives",
+ "catalogr-server",
+ "catalogr-sync",
  "catalogr-update",
  "dirs 6.0.0",
  "gpui-kit",
  "image",
  "tempfile",
+ "tokio",
  "winresource",
 ]
 

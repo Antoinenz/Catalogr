@@ -84,6 +84,7 @@ impl Catalogr {
     pub fn commit(&mut self, changes: Vec<Change>, cx: &mut Context<Self>) -> bool {
         self.notice = None;
         let result = self.library.commit(changes);
+        self.sync_soon(cx);
         self.reload(result, cx)
     }
 
@@ -112,6 +113,7 @@ impl Catalogr {
         self.notice = None;
         self.editing = None;
         let done = if back { self.library.undo() } else { self.library.redo() };
+        self.sync_soon(cx);
         self.reload(done.map(|_| ()), cx);
     }
 

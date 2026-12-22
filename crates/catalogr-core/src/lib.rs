@@ -24,7 +24,7 @@ pub use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use clock::Clock;
-pub use dates::{date_text, parse_date, today};
+pub use dates::{date_text, now_stamp, parse_date, stamp_text, today};
 pub use detect::{Connection as Link, Match, Plugged, Volume, find_drive, printed_size, size_fits};
 pub use files::{Imported, csv};
 pub use model::*;
