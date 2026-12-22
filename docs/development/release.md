@@ -40,7 +40,7 @@ The app asks GitHub for the latest release when it opens and every six hours aft
 
 | Installed as | What happens |
 |---|---|
-| Mac app | The app is replaced and opened again. In a folder the person can't change, macOS asks for an administrator first |
+| Mac app | The app is replaced and opened again. If the person can't change the app or its folder, as when another account on the Mac installed it, macOS asks for an administrator first |
 | Windows installer | The new installer runs without its questions |
 | Windows `.zip`, Linux `.tar.gz` | The program is replaced and started again |
 | Linux `.deb`, or a folder that can't be written to | The releases page opens |

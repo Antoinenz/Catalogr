@@ -118,8 +118,7 @@ fn replace_bundle(bundle: &Path, zip: &Path, scratch: &Path) -> Result<()> {
     let done = Command::new("ditto").args(["-x", "-k"]).arg(zip).arg(&unpacked).status()?;
     let new = unpacked.join("Catalogr.app");
     ensure!(done.success() && new.join("Contents/MacOS/catalogr").exists(), "the download can't be unpacked");
-    let folder = bundle.parent().context("the app has no folder")?;
-    if !can_write(folder) {
+    if needs_admin(bundle) {
         return replace_as_admin(bundle, &new);
     }
     let old = scratch.join("old.app");
@@ -131,7 +130,13 @@ fn replace_bundle(bundle: &Path, zip: &Path, scratch: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Lets macOS ask for Touch ID or an administrator's password, for a folder this person can't change.
+/// Moving an app aside takes writing to its folder and to the app itself. The second fails for an
+/// app that another account on the same Mac installed.
+fn needs_admin(bundle: &Path) -> bool {
+    !(bundle.parent().is_some_and(can_write) && can_write(bundle))
+}
+
+/// Lets macOS ask for Touch ID or an administrator's password.
 fn replace_as_admin(bundle: &Path, new: &Path) -> Result<()> {
     let quote = |path: &Path| format!("'{}'", path.to_string_lossy().replace('\'', "'\\''"));
     let (bundle, new) = (quote(bundle), quote(new));
@@ -251,7 +256,21 @@ mod tests {
         assert!(Command::new("ditto").args(["-c", "-k", "--keepParent"]).arg(&new).arg(&zip).status().unwrap().success());
         let scratch = tempfile::tempdir_in(folder.path()).unwrap();
         assert_eq!(method_for(&bundle.join("Contents/MacOS/catalogr")), Method::Bundle(bundle.clone()));
+        assert!(!needs_admin(&bundle));
         replace_bundle(&bundle, &zip, scratch.path()).unwrap();
         assert_eq!(fs::read_to_string(bundle.join("Contents/MacOS/catalogr")).unwrap(), "new");
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn an_app_this_person_cannot_change_needs_an_administrator() {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = tempfile::tempdir().unwrap();
+        let bundle = folder.path().join("Catalogr.app");
+        fs::create_dir(&bundle).unwrap();
+        let may = |mode| fs::set_permissions(&bundle, fs::Permissions::from_mode(mode)).unwrap();
+        may(0o555);
+        assert!(needs_admin(&bundle));
+        may(0o755);
     }
 }
