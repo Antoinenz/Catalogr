@@ -1,0 +1,22 @@
+[package]
+name = "catalogr-server"
+description = "Keeps one copy of a Catalogr library that the computers sync with"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+axum = "0.8"
+catalogr-core.workspace = true
+catalogr-sync.workspace = true
+getrandom = "0.4"
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal"] }
+
+[dev-dependencies]
+catalogr-sync = { workspace = true, features = ["client"] }
+tempfile = "3"
