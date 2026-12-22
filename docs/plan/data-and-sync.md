@@ -2,16 +2,15 @@
 
 ## Tables
 
-The same tables exist on every device and on the server. Ids are random UUIDs made on the device. Times are UTC.
+The same tables exist on every device and on the server. Ids are random UUIDs made on the device, except in `ident`, where the ID is made from what the row says, so two devices that see the same thing make one row. Times are UTC.
 
 | Table | Holds |
 |---|---|
 | `drive` | Name, type (hard drive, SSD, USB stick, SD, microSD, adapter, other), size, description, notes, where it is kept, where it is now if that is somewhere else, picture, serial number and model as typed in by hand, state (in use, doesn't mount, lost, given away) |
-| `drive_id` | One row per ID: drive, type, value, first seen, last seen |
+| `ident` | One row per ID read from a drive: drive, kind, value, first seen, last seen |
 | `event` | Drive, type (added, checked, formatted, emptied, erased, moved, failed, note), when, the earliest it could have been, which device, details |
 | `place` | Name, and a layout if it is a case: a template and its slots |
 | `picture` | Hash, size, where it came from |
-| `picture_rule` | Model IDs and size, and the picture to use for them |
 | `file_list` | Drive, volume ID, when, number of files and folders, total size, hash of the stored list |
 | `change` | The log used for sync: table, row, field, value, time, device |
 | `saved_name` | A name waiting for a drive |

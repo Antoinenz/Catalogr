@@ -8,6 +8,7 @@
 | [plan/ux.md](plan/ux.md) | Screens, states, visual style, research and sources |
 | [development/writing.md](development/writing.md) | How text in the app and the docs is written. Checked by `scripts/check-writing.sh` |
 | [development/release.md](development/release.md) | Version numbers, making a release, signing |
+| [development/picture-packs.md](development/picture-packs.md) | Adding product pictures, and how a model is matched |
 | [archive](archive) | The plan from August 2026 for a file indexer |
 
 The mockups are HTML in [plan/mockups](plan/mockups). `scripts/render-mockups.sh` renders them to PNG with Chrome.

@@ -30,7 +30,9 @@ FAT32:  MD5(namespace + serial as 4 bytes + total sectors as 4 bytes, little-end
 then set the version bits to 3 and the variant bits, as for any name-based UUID
 ```
 
-So a card checked on Windows is recognised on the Mac and the other way round. Catalogr stores the 4-byte serial where it can read it and the macOS UUID where it can't.
+So a card checked on Windows is recognised on the Mac and the other way round. Catalogr stores the 4-byte serial where it can read it, with the UUID worked out from it, and only the UUID on macOS.
+
+On 22 December the test was repeated with the sector count read from inside the volume. For a 64 MiB FAT32 image it was 131,070, two fewer than the image holds. Catalogr only knows the size of the partition, so for FAT32 the UUID it works out on Windows or Linux can miss. exFAT has no such part and always matches.
 
 ## Matching a drive
 

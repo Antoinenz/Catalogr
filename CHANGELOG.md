@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.0
+
+Plug a drive in and Catalogr picks it up.
+
+- A new drive opens a form with its size, type and serial number filled in.
+- A drive you have added is recognised the next time, and its details show what is free on it.
+- A card that was formatted, or a drive you typed in by hand, is offered as "Is it one of these?". A format is written in the history.
+- Picture packs: add a folder of product pictures and a list of model numbers (Library, then Add a picture pack). Typing a model number brings its picture.
+- A USB stick or SSD that reports its name gets its model and picture by itself. A card reports no model, so you pick it from the pictures.
+- `catalogr --drives` says what the computer reports about the drives plugged in.
+
+The library gains a table, so 0.1.0 can't open it afterwards.
+
 ## 0.1.0
 
 The library is real now: your own drives, saved on this computer.

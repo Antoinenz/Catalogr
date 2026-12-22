@@ -1,6 +1,6 @@
 # Plan
 
-Written 21 December 2026. The GPUI test (M0) and the library itself (M1, version 0.1.0) are done. Sync (M2) is next.
+Written 21 December 2026. The GPUI test (M0), the library itself (M1, version 0.1.0), and recognising plugged-in drives with pictures by model (M2, version 0.2.0) are done. Sync (M3) is next. On 22 December the order changed: recognising drives moved ahead of sync.
 
 Catalogr is a library of the drives one person owns: hard drives, SSDs, USB sticks, SD and microSD cards. Each drive has a name, a picture, a description, its IDs, the place it is kept, a list of the files that were on it, and a history. The library is stored on every computer it is used from and synced through a small server.
 
@@ -86,7 +86,7 @@ Things to know when building on it:
 | Crate | Contents |
 |---|---|
 | `catalogr-core` | Records, merging, file lists, import and export. No interface code and no system calls |
-| `catalogr-drives` | Finding plugged-in drives and reading their IDs, one module per system |
+| `catalogr-drives` | Finding plugged-in drives and reading what they report, one module per system |
 | `catalogr-update` | Finding, checking and installing a newer version |
 | `catalogr` | The app |
 | `catalogr-server` | The sync server |
@@ -109,20 +109,20 @@ Each one ends with something usable. How versions are numbered and released is i
 - Import and export as JSON, export as CSV.
 - Installers and the updater. These come first because every later version arrives through them.
 
-### M2: sync, version 0.2.0
+### M2: plugged-in drives and pictures, version 0.2.0
+
+- Recognising, adding and matching drives. Done.
+- Picture packs, guessing the model from what a USB drive reports, and picking it by picture. Done.
+- Noticing a format, from a changed volume ID. Done.
+
+### M3: sync, version 0.3.0
 
 - The server, pairing a device, merging, pictures synced as files.
 - Deploy to the home server on the tailnet, with nightly backups.
 
-### M3: plugged-in drives, version 0.3.0
+### M4: file lists, version 0.4.0
 
-- Recognising, adding and matching drives.
-- File lists, search across all drives, comparing two checks.
-- Noticing formatted and emptied drives.
-
-### M4: pictures by model, version 0.4.0
-
-- Remembering a picture for a model and using it for the next drive of that model.
+- File lists, search across all drives, comparing two checks, noticing emptied drives.
 - Finding a picture online, and cutting a drive out of a photo inside the app.
 
 ### Later, if wanted

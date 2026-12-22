@@ -8,9 +8,9 @@ The middle number goes up when a milestone from [the plan](../plan/plan.md) is f
 |---|---|
 | 0.0.x | Builds for trying out the screens, with made-up drives. Marked as pre-releases |
 | 0.1.0 | The library: your own drives, saved, with import, installers and the updater |
-| 0.2.0 | Sync between computers |
-| 0.3.0 | Recognising plugged-in drives, and lists of the files on them |
-| 0.4.0 | Pictures by model |
+| 0.2.0 | Recognising plugged-in drives, and pictures by model |
+| 0.3.0 | Sync between computers |
+| 0.4.0 | Lists of the files on each drive |
 | 1.0.0 | Everything the plan lists for the first full version, working on all three systems |
 
 The version is written once, in the workspace `Cargo.toml`. About Catalogr shows it, and `catalogr --version` prints it.

@@ -15,12 +15,14 @@
 ## What it does
 
 - Keeps every drive with its name, picture, size, serial number and the place you keep it
+- Notices a drive or card when it is plugged in, fills in what it reports, and knows it the next time
+- Shows the picture of the model, from a [picture pack](docs/development/picture-packs.md) you add
 - Draws your card case the way it is, both layers of it. Drag a card to move it
 - Remembers what happened to each drive: checked, formatted, emptied, erased, and your own notes
 - Undoes any edit, and exports everything as JSON or a spreadsheet
 - Works offline on macOS, Windows and Linux, and updates itself
 
-Coming next: [sync between computers](docs/plan/plan.md) through your own small server, then recognising a drive when it is plugged in and listing its files.
+Coming next: [sync between computers](docs/plan/plan.md) through your own small server, and lists of the files on each drive.
 
 ## Install
 
