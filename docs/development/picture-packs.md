@@ -30,5 +30,6 @@ One row for each picture of each model.
 | USB stick or SSD | The words of the name it reports, and its size, against the names of its own maker's products |
 | SD or microSD card | It reports nothing about its model, so it is picked from pictures of its size |
 | Any | A model number typed by hand |
+| Any | Picked from pictures, narrowed by maker or by typing |
 
 When several products look different but fit, none is chosen and they are offered first.

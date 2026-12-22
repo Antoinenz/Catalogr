@@ -96,4 +96,9 @@ fn choosing_by_hand_starts_with_the_drives_type_and_size() {
     let (_library, pack) = pack();
     assert_eq!(numbers(pack.search("", Kind::Sd, parse_size("64 GB"))), ["SDSDXXD-064G-GN4IN"]);
     assert_eq!(numbers(pack.search("ultra 128", Kind::Sd, None)), ["SDCZ48-128G-U46"]);
+    // A maker's name alone still goes by type and size.
+    assert_eq!(numbers(pack.search("samsung", Kind::Ssd, parse_size("1 TB"))), ["MU-PC1T0T", "MU-PE1T0S"]);
+    assert!(pack.search("Samsung", Kind::Ssd, parse_size("500 GB")).is_empty());
+    assert_eq!(pack.makers(Kind::Ssd, parse_size("1 TB")), ["Samsung"]);
+    assert_eq!(pack.makers(Kind::Stick, None), ["SanDisk", "Lexar"]);
 }

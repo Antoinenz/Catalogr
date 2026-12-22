@@ -1,19 +1,19 @@
 //! Models: adding a picture pack, and choosing which model a drive is from its pictures.
 use std::path::PathBuf;
 
-use catalogr_core::{Change, Kind, Library, Model, size_text};
+use catalogr_core::{Change, Kind, Library, Model, Pack, size_text};
 use gpui_kit::base::Button;
 use gpui_kit::base::input::{Input, InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, Entity, Focusable, ObjectFit, PathPromptOptions, Subscription, Window, div, img, px};
 
 use crate::app::{Cancel, Catalogr};
-use crate::parts::{button, column, heading, named, row, said, texture_height};
+use crate::parts::{button, column, heading, link, named, row, said, texture_height};
 use crate::pictures::{self, picture};
 use crate::theme::Theme;
 
 /// Enough to look through. Typing narrows it down.
-const SHOWN: usize = 24;
+const SHOWN: usize = 40;
 
 pub struct Picking {
     drive: String,
@@ -105,12 +105,13 @@ impl Catalogr {
     pub fn render_picking(&mut self, t: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(picking) = &self.picking else { return div().into_any_element() };
         let (id, input) = (picking.drive.clone(), picking.search.clone());
+        let search = input.clone();
         let Some(drive) = self.drive(&id) else { return div().into_any_element() };
         let (title, kind, size) = (drive.title(), drive.kind, drive.size);
         let query = input.read(cx).value().to_string();
         let focused = input.read(cx).focus_handle(cx).is_focused(window);
         let guesses = self.plugged_as(&id).map(|p| self.pack.guess(p).iter().map(|m| m.number.clone()).collect()).unwrap_or_default();
-        let tiles = self.model_tiles(&query, kind, size, guesses, t, window, cx, move |this, model, window, cx| {
+        let tiles = self.model_tiles(search, &query, kind, size, guesses, t, window, cx, move |this, model, window, cx| {
             this.set_model(&id, model, cx);
             this.stop_picking(window, cx);
         });
@@ -140,6 +141,8 @@ impl Catalogr {
     #[allow(clippy::too_many_arguments)]
     pub fn model_tiles(
         &mut self,
+        // Where the query is typed, so that a maker's name can be put there.
+        input: Entity<InputState>,
         query: &str,
         kind: Kind,
         size: Option<u64>,
@@ -152,7 +155,7 @@ impl Catalogr {
     ) -> AnyElement {
         let mut found: Vec<Model> = self.pack.search(query, kind, size).into_iter().cloned().collect();
         // A card reader can't tell the two sizes of card apart, so both are offered, one after the other.
-        if query.trim().is_empty() && kind.is_card() {
+        if (query.trim().is_empty() || Pack::is_maker(query)) && kind.is_card() {
             let other = if kind == Kind::Sd { Kind::MicroSd } else { Kind::Sd };
             found.extend(self.pack.search(query, other, size).into_iter().cloned());
         }
@@ -161,8 +164,25 @@ impl Catalogr {
         found.retain(|model| pictures.insert(model.picture.clone()));
         let more = found.len().saturating_sub(SHOWN);
         found.truncate(SHOWN);
+        // With more than one maker to choose among, their names are offered above the pictures.
+        let makers = self.pack.makers(kind, size);
+        let makers = (makers.len() > 1 && (query.trim().is_empty() || Pack::is_maker(query))).then(|| {
+            let buttons = makers.into_iter().map(|maker| {
+                let on = query.trim().eq_ignore_ascii_case(maker);
+                let input = input.clone();
+                link(named("maker", maker), maker, t).selected(on).when(on, |el| el.underline()).on_click(cx.listener(move |_, _, window, cx| {
+                    input.update(cx, |input, cx| input.set_value(if on { "" } else { maker }, window, cx));
+                    cx.notify();
+                }))
+            });
+            row().flex_wrap().gap(px(10.)).children(buttons.collect::<Vec<_>>())
+        });
         if found.is_empty() {
-            return div().text_color(t.dim).child(said("no models", "No model matches. Try part of the name.")).into_any_element();
+            return column()
+                .gap(px(4.))
+                .children(makers)
+                .child(div().text_color(t.dim).child(said("no models", "No model matches. Try part of the name.")))
+                .into_any_element();
         }
 
         let tiles = found.into_iter().map(|model| {
@@ -197,6 +217,7 @@ impl Catalogr {
         let tiles: Vec<_> = tiles.collect();
         column()
             .gap(px(4.))
+            .children(makers)
             .child(row().flex_wrap().items_start().gap(px(4.)).children(tiles))
             .when(more > 0, |el| {
                 el.child(div().text_color(t.dim).text_size(px(12.)).child(said("more models", format!("{more} more. Type to narrow them down."))))

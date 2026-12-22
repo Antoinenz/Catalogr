@@ -3,6 +3,7 @@
 ## 0.4.1
 
 - A picture pack can now match plugged-in Samsung, Lexar, Kingston and other makers' drives, not only SanDisk and WD ones.
+- Choosing a model, the makers in the picture pack are listed above the pictures, to narrow them down.
 
 ## 0.4.0
 

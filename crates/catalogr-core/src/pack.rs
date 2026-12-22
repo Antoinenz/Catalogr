@@ -45,25 +45,36 @@ fn rank(view: &str) -> usize {
 
 /// The makers whose drives can be told apart: the words that name one, and its USB vendor IDs.
 /// The first is also who a product belongs to when its name says nobody.
-const MAKERS: [(&[&str], &[u16]); 9] = [
-    (&["sandisk", "wd", "western"], &[0x0781, 0x1058]),
-    (&["samsung"], &[0x04e8]),
-    (&["lexar"], &[0x21c4, 0x05dc]),
-    (&["kingston"], &[0x0951]),
-    (&["transcend"], &[0x8564]),
-    (&["crucial"], &[0x0634]), // writing-ok: the maker
-    (&["seagate"], &[0x0bc2]),
-    (&["lacie"], &[0x059f]),
-    (&["toshiba"], &[0x0480]),
+const MAKERS: [(&str, &[&str], &[u16]); 9] = [
+    ("SanDisk", &["sandisk", "wd", "western"], &[0x0781, 0x1058]),
+    ("Samsung", &["samsung"], &[0x04e8]),
+    ("Lexar", &["lexar"], &[0x21c4, 0x05dc]),
+    ("Kingston", &["kingston"], &[0x0951]),
+    ("Transcend", &["transcend"], &[0x8564]),
+    ("Crucial", &["crucial"], &[0x0634]), // writing-ok: the maker
+    ("Seagate", &["seagate"], &[0x0bc2]),
+    ("LaCie", &["lacie"], &[0x059f]),
+    ("Toshiba", &["toshiba"], &[0x0480]),
 ];
+
+impl Model {
+    fn maker_index(&self) -> usize {
+        named_maker(&self.name).unwrap_or(0)
+    }
+
+    /// Who makes it, going by its name.
+    pub fn maker(&self) -> &'static str {
+        MAKERS[self.maker_index()].0
+    }
+}
 
 /// The first maker a piece of text names.
 fn named_maker(text: &str) -> Option<usize> {
-    text.to_lowercase().split(|c: char| !c.is_alphanumeric()).find_map(|word| MAKERS.iter().position(|(names, _)| names.contains(&word)))
+    text.to_lowercase().split(|c: char| !c.is_alphanumeric()).find_map(|word| MAKERS.iter().position(|(_, names, _)| names.contains(&word)))
 }
 
 fn maker_of(plugged: &Plugged) -> Option<usize> {
-    let by_id = plugged.vendor_id.and_then(|id| MAKERS.iter().position(|(_, ids)| ids.contains(&id)));
+    let by_id = plugged.vendor_id.and_then(|id| MAKERS.iter().position(|(.., ids)| ids.contains(&id)));
     by_id.or_else(|| named_maker(&format!("{} {}", plugged.maker, plugged.product)))
 }
 
@@ -72,7 +83,7 @@ fn words(name: &str) -> Vec<String> {
     const FILLER: [&str; 15] = ["usb", "flash", "drive", "memory", "card", "portable", "ssd", "pssd", "gen1", "gen2", "type", "type-c", "usb-c", "with", "for"];
     name.to_lowercase()
         .split(|c: char| !(c.is_alphanumeric() || c == '-' || c == '.'))
-        .filter(|word| !word.is_empty() && !FILLER.contains(word) && !MAKERS.iter().any(|(names, _)| names.contains(word)))
+        .filter(|word| !word.is_empty() && !FILLER.contains(word) && !MAKERS.iter().any(|(_, names, _)| names.contains(word)))
         // Versions such as "3.2", sizes such as "128gb" and codes such as "55ae" are not part of a name.
         .filter(|word| !word.chars().next().is_some_and(|c| c.is_ascii_digit()))
         .map(str::to_string)
@@ -119,7 +130,7 @@ impl Pack {
         let Some(maker) = maker_of(plugged).filter(|_| plugged.connection == detect::Connection::Usb && !wanted.is_empty()) else {
             return vec![];
         };
-        let fits = |m: &&Model| !m.kind.is_card() && named_maker(&m.name).unwrap_or(0) == maker && m.size.is_some_and(|size| size_fits(size, plugged.size));
+        let fits = |m: &&Model| !m.kind.is_card() && m.maker_index() == maker && m.size.is_none_or(|size| size_fits(size, plugged.size));
         let scored = self.models.iter().filter(fits).filter_map(|model| {
             let has = words(&model.name);
             wanted.iter().all(|w| has.contains(w)).then(|| (has.len() - wanted.len(), model))
@@ -136,26 +147,48 @@ impl Pack {
         found.iter().all(|m| m.picture == first.picture).then_some(first)
     }
 
+    /// Who makes the products of a type and size, and of the other sort of card for a card, since
+    /// a reader can't tell the two apart. In the order they are listed.
+    pub fn makers(&self, kind: Kind, size: Option<u64>) -> Vec<&'static str> {
+        let other = if kind == Kind::Sd { Kind::MicroSd } else { Kind::Sd };
+        let mut found = self.search("", kind, size);
+        if kind.is_card() {
+            found.extend(self.search("", other, size));
+        }
+        MAKERS.iter().map(|(name, ..)| *name).filter(|name| found.iter().any(|m| m.maker() == *name)).collect()
+    }
+
+    /// Whether a query is only a maker's name, which narrows the choice without replacing it.
+    pub fn is_maker(query: &str) -> bool {
+        MAKERS.iter().any(|(name, ..)| name.eq_ignore_ascii_case(query.trim()))
+    }
+
     /// For choosing by hand: models whose name or number has every word of the query. Without a
-    /// query, the ones of the drive's type and size.
+    /// query, or with only a maker's name, the ones of the drive's type and size.
     pub fn search(&self, query: &str, kind: Kind, size: Option<u64>) -> Vec<&Model> {
         let query = query.trim().to_lowercase();
         let sort = |m: &&Model| m.kind == kind;
+        let maker = MAKERS.iter().position(|(name, ..)| name.eq_ignore_ascii_case(&query));
         let mut found: Vec<&Model> = self
             .models
             .iter()
             .filter(|m| {
-                if query.is_empty() {
-                    sort(m) && size.is_none_or(|size| m.size.is_none_or(|own| size_fits(own, size) || own == size))
+                if query.is_empty() || maker.is_some() {
+                    maker.is_none_or(|maker| m.maker_index() == maker)
+                        && sort(m)
+                        && size.is_none_or(|size| m.size.is_none_or(|own| size_fits(own, size) || own == size))
                 } else {
                     let text = format!("{} {} {}", m.name, m.number, m.size.map(crate::size_text).unwrap_or_default()).to_lowercase();
                     query.split_whitespace().all(|word| text.contains(word))
                 }
             })
             .collect();
-        // The drive's own type first, and the cards made for factories and shops after the rest.
+        // The drive's own type first, and the cards made for factories and shops after the rest. Then
+        // by maker, in the order above.
         let trade = |m: &Model| m.name.contains("Industrial") || m.name.contains("Commercial");
-        found.sort_by(|a, b| (!sort(a), trade(a), &a.name, a.size, &a.number).cmp(&(!sort(b), trade(b), &b.name, b.size, &b.number)));
+        found.sort_by(|a, b| {
+            (!sort(a), trade(a), a.maker_index(), &a.name, a.size, &a.number).cmp(&(!sort(b), trade(b), b.maker_index(), &b.name, b.size, &b.number))
+        });
         found
     }
 }

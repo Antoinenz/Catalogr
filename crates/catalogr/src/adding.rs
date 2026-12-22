@@ -160,7 +160,7 @@ impl Catalogr {
         let drive = Drive {
             id: new_id(),
             // Words used to find a model, without picking one, are not a model number.
-            model: model.map_or(if typed.contains(' ') { String::new() } else { typed }, |m| m.number),
+            model: model.map_or(if typed.contains(' ') || !typed.chars().any(|c| c.is_ascii_digit()) { String::new() } else { typed }, |m| m.number),
             picture,
             idents,
             size: parse_size(&size),
@@ -325,7 +325,7 @@ impl Catalogr {
             let query = if chosen.as_ref().is_some_and(|m| m.number == typed) { String::new() } else { typed.clone() };
             let guesses = plugged.as_ref().map_or(vec![], |p| self.pack.guess(p));
             let first = chosen.iter().chain(guesses).map(|m| m.number.clone()).collect();
-            self.model_tiles(&query, kind, parse_size(&size_typed), first, t, window, cx, |this, model, window, cx| {
+            self.model_tiles(model_input.clone(), &query, kind, parse_size(&size_typed), first, t, window, cx, |this, model, window, cx| {
                 if let Some(adding) = &mut this.adding {
                     adding.chosen = Some(model.clone());
                     adding.browsing = false;
