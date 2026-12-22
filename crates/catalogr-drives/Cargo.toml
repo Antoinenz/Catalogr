@@ -1,0 +1,21 @@
+[package]
+name = "catalogr-drives"
+description = "Catalogr's view of the drives that are plugged in, read without administrator rights"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+catalogr-core.workspace = true
+md-5 = "0.10"
+plist = "1"
+serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
+
+[dev-dependencies]
+tempfile = "3"
