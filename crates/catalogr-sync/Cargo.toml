@@ -1,0 +1,21 @@
+[package]
+name = "catalogr-sync"
+description = "Keeps Catalogr libraries on several computers the same, through a server of one's own"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[features]
+default = ["client"]
+# What a computer needs to talk to a server. The server itself only needs the messages.
+client = ["dep:ureq", "dep:rustls"]
+
+[dependencies]
+anyhow.workspace = true
+catalogr-core.workspace = true
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"], optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"], optional = true }
