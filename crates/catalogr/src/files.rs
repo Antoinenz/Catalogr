@@ -327,7 +327,8 @@ impl Catalogr {
         let list = self.list(&row.list)?;
         let volumes = &self.plugged_as(&list.drive)?.volumes;
         let same = |v: &&catalogr_core::Volume| v.ids.iter().any(|id| list.volume.split(' ').any(|mine| mine == id)) || v.name == list.name;
-        let path = volumes.iter().find(same)?.mounted.as_ref()?.join(&row.path);
+        // Part by part, so that Windows gets its own slashes.
+        let path = row.path.split('/').fold(volumes.iter().find(same)?.mounted.clone()?, |path, part| path.join(part));
         path.exists().then_some(path)
     }
 
