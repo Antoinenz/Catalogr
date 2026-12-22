@@ -132,8 +132,9 @@ impl Pack {
                 }
             })
             .collect();
-        // The drive's own type first, then by name.
-        found.sort_by(|a, b| (!sort(a), &a.name, a.size, &a.number).cmp(&(!sort(b), &b.name, b.size, &b.number)));
+        // The drive's own type first, and the cards made for factories and shops after the rest.
+        let trade = |m: &Model| m.name.contains("Industrial") || m.name.contains("Commercial");
+        found.sort_by(|a, b| (!sort(a), trade(a), &a.name, a.size, &a.number).cmp(&(!sort(b), trade(b), &b.name, b.size, &b.number)));
         found
     }
 }
@@ -156,8 +157,8 @@ impl Library {
             let kind = match section.as_str() {
                 "usb-flash-drives" => Kind::Stick,
                 "external-ssd" => Kind::Ssd,
-                "memory-cards" if path.contains("/microsd-cards/") => Kind::MicroSd,
-                "memory-cards" => Kind::Sd,
+                "memory-cards/microsd-cards" => Kind::MicroSd,
+                "memory-cards/sd-cards" => Kind::Sd,
                 _ => continue,
             };
             let rank = rank(&text(4)?);
@@ -193,7 +194,9 @@ impl Library {
         let done = PackImport { models: pack.models.len(), pictures: made.len() };
         let index = into.join("models.json");
         let unfinished = into.join("models.part");
-        fs::write(&unfinished, serde_json::to_vec(&pack)?).and_then(|()| fs::rename(&unfinished, &index)).with_context(|| format!("can't save {}", index.display()))?;
+        fs::write(&unfinished, serde_json::to_vec(&pack)?)
+            .and_then(|()| fs::rename(&unfinished, &index))
+            .with_context(|| format!("can't save {}", index.display()))?;
         Ok(done)
     }
 

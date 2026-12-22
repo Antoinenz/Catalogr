@@ -175,9 +175,9 @@ pub fn menu(id: impl Into<ElementId>, trigger: Button, choices: Vec<Choice>, t: 
 pub fn portrait(drive: &Drive, height: f32, t: &Theme, window: &Window, cx: &mut App) -> gpui_kit::AnyElement {
     let height = if drive.kind == Kind::MicroSd { height * 0.82 } else { height };
     match drive.picture.as_ref().and_then(|hash| picture(hash, texture_height(height, window), cx)) {
-        // Wide photos lose their sides.
+        // Something wide, such as a stick on its side, is made smaller rather than cut.
         Some((image, ratio)) => {
-            img(image).h(px(height)).w(px(height * ratio.min(1.45))).object_fit(ObjectFit::Cover).rounded(px(height * 0.04)).flex_none().into_any_element()
+            img(image).h(px(height)).w(px(height * ratio.min(1.45))).object_fit(ObjectFit::Contain).rounded(px(height * 0.04)).flex_none().into_any_element()
         }
         None => shape(drive.kind, height, t).into_any_element(),
     }

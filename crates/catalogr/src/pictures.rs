@@ -35,7 +35,9 @@ pub fn picture(hash: &str, height: u32, cx: &mut App) -> Option<(Arc<RenderImage
     let used = pictures.clock;
     let key = (hash.to_string(), height);
     if !pictures.scaled.contains_key(&key) {
-        let read = std::fs::read(pictures.folder.join(hash)).ok().and_then(|bytes| image::load_from_memory(&bytes).ok());
+        // A model's picture is only in the pack until a drive uses it.
+        let pack = pictures.folder.parent().map(|library| library.join("models").join(hash));
+        let read = std::fs::read(pictures.folder.join(hash)).ok().or_else(|| std::fs::read(pack?).ok()).and_then(|bytes| image::load_from_memory(&bytes).ok());
         let scaled = read.map(|image| Scaled { image: Arc::new(scale(image.into_rgba8(), height)), used });
         pictures.scaled.insert(key.clone(), scaled);
         for old in pictures.forget_oldest(KEEP) {
@@ -45,6 +47,22 @@ pub fn picture(hash: &str, height: u32, cx: &mut App) -> Option<(Arc<RenderImage
     let scaled = cx.global_mut::<Pictures>().scaled.get_mut(&key)?.as_mut()?;
     scaled.used = used;
     Some((scaled.image.clone(), ratio(&scaled.image)))
+}
+
+/// The same for a maker's product picture, without the empty space around the product, so that a
+/// card fills its slot.
+pub fn prepare_product(bytes: &[u8]) -> Result<Vec<u8>> {
+    let image = image::load_from_memory(bytes)?.into_rgba8();
+    let solid = image.enumerate_pixels().filter(|(.., p)| p[3] > 16);
+    let edges = solid.fold(None, |edges: Option<[u32; 4]>, (x, y, _)| {
+        let [left, top, right, bottom] = edges.unwrap_or([x, y, x, y]);
+        Some([left.min(x), top.min(y), right.max(x), bottom.max(y)])
+    });
+    let [left, top, right, bottom] = edges.context("the picture is empty")?;
+    let cut = image::imageops::crop_imm(&image, left, top, right - left + 1, bottom - top + 1).to_image();
+    let mut png = Cursor::new(vec![]);
+    cut.write_to(&mut png, ImageFormat::Png)?;
+    prepare(&png.into_inner())
 }
 
 /// Turns a photo or a cut-out into the PNG that is kept: upright, and no larger than it is ever drawn.
@@ -129,6 +147,18 @@ mod tests {
         assert!(!pictures.scaled.contains_key(&("card".into(), 20)));
         assert_eq!(pictures.forget_oldest(0).len(), 1);
         assert!(pictures.scaled.contains_key(&("card".into(), 10)));
+    }
+
+    #[test]
+    fn the_space_around_a_product_is_cut_off() {
+        let mut shot = RgbaImage::new(100, 100);
+        for (x, y) in (30..60).flat_map(|x| (10..50).map(move |y| (x, y))) {
+            shot.put_pixel(x, y, image::Rgba([200, 10, 10, 255]));
+        }
+        let mut png = Cursor::new(vec![]);
+        shot.write_to(&mut png, ImageFormat::Png).unwrap();
+        let cut = image::load_from_memory(&prepare_product(&png.into_inner()).unwrap()).unwrap();
+        assert_eq!((cut.width(), cut.height()), (30, 40));
     }
 
     #[test]

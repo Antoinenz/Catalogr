@@ -942,6 +942,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "catalogr-core",
+ "catalogr-drives",
  "catalogr-update",
  "dirs 6.0.0",
  "gpui-kit",

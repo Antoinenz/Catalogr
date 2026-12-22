@@ -2,12 +2,13 @@
 //! needs administrator rights. Each system has a module that reads what that system reports.
 //!
 //! The reading of those reports is built and tested everywhere. Only asking for them isn't.
-#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
-#![cfg_attr(not(target_os = "linux"), allow(dead_code))]
-#![cfg_attr(not(windows), allow(dead_code))]
 
+// Each system's own module is unused on the other two.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod linux;
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod mac;
+#[cfg_attr(not(windows), allow(dead_code))]
 mod windows;
 
 use anyhow::{Context, Result, ensure};

@@ -137,9 +137,7 @@ pub fn find_drive(plugged: &Plugged, drives: &[Drive]) -> Match {
     // Maybe a drive that was formatted, or one that was typed in and never plugged in.
     let never_seen = |d: &Drive| d.idents.is_empty() && d.size.is_some_and(|size| size_fits(size, plugged.size));
     let other_serial = |d: &Drive| {
-        [IdKind::CardSerial, IdKind::DiskSerial, IdKind::UsbSerial]
-            .into_iter()
-            .any(|kind| of(kind).next().is_some() && d.idents.iter().any(|i| i.kind == kind))
+        [IdKind::CardSerial, IdKind::DiskSerial, IdKind::UsbSerial].into_iter().any(|kind| of(kind).next().is_some() && d.idents.iter().any(|i| i.kind == kind))
     };
     ask.extend(drives.iter().filter(|d| same_sort(d.kind, plugged) && (same_size(d) && !other_serial(d) || never_seen(d))).map(|d| d.id.clone()));
     ask.dedup();

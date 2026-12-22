@@ -10,6 +10,7 @@ authors.workspace = true
 [dependencies]
 anyhow.workspace = true
 catalogr-core.workspace = true
+catalogr-drives.workspace = true
 catalogr-update.workspace = true
 dirs = "6"
 gpui-kit.workspace = true

@@ -16,12 +16,8 @@ pub fn scan() -> Result<Vec<Plugged>> {
 }
 
 pub fn fingerprint() -> String {
-    let mut disks: Vec<_> = fs::read_dir("/sys/block")
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|disk| format!("{:?} {}", disk.file_name(), read(&disk.path().join("size"))))
-        .collect();
+    let mut disks: Vec<_> =
+        fs::read_dir("/sys/block").into_iter().flatten().flatten().map(|disk| format!("{:?} {}", disk.file_name(), read(&disk.path().join("size")))).collect();
     disks.sort();
     let mounts: Vec<_> = read(Path::new("/proc/mounts")).lines().filter(|l| l.starts_with("/dev/")).map(str::to_string).collect();
     format!("{disks:?} {mounts:?}")
@@ -45,7 +41,7 @@ fn yes(of: &Value, key: &str) -> bool {
 }
 
 /// A disk and everything on it.
-fn all<'a>(of: &'a Value) -> Vec<&'a Value> {
+fn all(of: &Value) -> Vec<&Value> {
     let mut found = vec![of];
     for child in of["children"].as_array().into_iter().flatten() {
         found.extend(all(child));
@@ -84,7 +80,8 @@ fn parse(lsblk: &[u8], sys: &Path) -> Result<Vec<Plugged>> {
             plugged.product = Some(attribute("product")).filter(|p| !p.is_empty()).unwrap_or_else(|| text(disk, "model"));
             plugged.usb_serial = attribute("serial");
             let names = format!("{} {} {}", plugged.maker, plugged.product, text(disk, "model")).to_lowercase();
-            let reader = matches!(plugged.vendor_id, Some(0x05e3 | 0x0bda)) || ["reader", "sd/mmc", "multi-card", "multicard"].iter().any(|w| names.contains(w));
+            let reader =
+                matches!(plugged.vendor_id, Some(0x05e3 | 0x0bda)) || ["reader", "sd/mmc", "multi-card", "multicard"].iter().any(|w| names.contains(w));
             (plugged.connection, plugged.kind) = if reader {
                 (Link::Reader, Kind::Sd)
             } else if names.contains("ssd") {

@@ -1,7 +1,7 @@
 //! The window: sidebar, toolbar, and what is selected.
 use std::time::Duration;
 
-use catalogr_core::{Contents, Drive, Kind, Library, Place, Slot};
+use catalogr_core::{Contents, Drive, Kind, Library, Pack, Place, Plugged, Slot};
 use gpui_kit::base::VirtualListScrollHandle;
 use gpui_kit::base::input::{Input, InputEvent, InputState};
 use gpui_kit::prelude::*;
@@ -12,6 +12,7 @@ use gpui_kit::{
 
 use crate::adding::Adding;
 use crate::edits::{Editing, Field, Target};
+use crate::models::Picking;
 use crate::parts::{Choice, TOOLBAR, button, column, ellipsis, heading, link, menu, named, primary, row, said, value_button};
 use crate::table::Line;
 use crate::theme::Theme;
@@ -27,6 +28,7 @@ gpui_kit::actions!(
         OpenDrives,
         OpenCase,
         AddDrive,
+        AddPictures,
         Import,
         Export,
         ExportSpreadsheet,
@@ -79,6 +81,12 @@ pub struct Catalogr {
     pub adding: Option<Adding>,
     pub notice: Option<Notice>,
     pub update: Option<Update>,
+    /// The models the added picture pack knows.
+    pub pack: Pack,
+    /// The drives that are plugged in.
+    pub plugged: Vec<Plugged>,
+    /// Choosing a model for a drive.
+    pub picking: Option<Picking>,
     pub browse: FocusHandle,
     pub table_scroll: VirtualListScrollHandle,
     moving_window: bool,
@@ -102,7 +110,11 @@ impl Catalogr {
         let browse = cx.focus_handle();
         browse.focus(window, cx);
         let case = contents.places.iter().find(|p| p.layout.is_some());
+        let pack = Pack::open(library.folder());
         Self {
+            pack,
+            plugged: vec![],
+            picking: None,
             screen: case.map_or(Screen::Drives, |case| Screen::Place(case.id.clone())),
             library,
             contents,
@@ -168,6 +180,7 @@ impl Catalogr {
     pub fn select(&mut self, drive: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.stop_editing(true, window, cx);
         self.adding = None;
+        self.picking = None;
         self.selected = Some(drive.into());
         self.browse.focus(window, cx);
         cx.notify();
@@ -176,6 +189,7 @@ impl Catalogr {
     pub fn show(&mut self, screen: Screen, window: &mut Window, cx: &mut Context<Self>) {
         self.stop_editing(true, window, cx);
         self.adding = None;
+        self.picking = None;
         self.screen = screen;
         self.browse.focus(window, cx);
         cx.notify();
@@ -291,6 +305,7 @@ impl Catalogr {
             "library",
             value_button("library-now", "Menu", "Library", t).mx(px(0.)).px(px(8.)).py(px(3.)),
             vec![
+                Choice::new("Add a picture pack\u{2026}", |this, window, cx| this.choose_pack(window, cx)),
                 Choice::new("Import\u{2026}", |this, window, cx| this.choose_import(window, cx)),
                 Choice::new("Export everything\u{2026}", |this, window, cx| this.export(false, window, cx)),
                 Choice::new("Export a spreadsheet\u{2026}", |this, window, cx| this.export(true, window, cx)),
@@ -314,6 +329,7 @@ impl Catalogr {
             .child(div().px(px(8.)).pt(px(16.)).pb(px(4.)).text_size(px(12.)).text_color(t.dim).child("Kept in"))
             .child(column().id("places").min_h(px(0.)).overflow_y_scroll().children(places))
             .child(row().child(add))
+            .children(self.render_plugged(t, cx))
             .child(div().flex_1())
             .children(self.render_update(t, cx).map(|update| row().child(update)))
             .child(row().child(library))
@@ -476,8 +492,12 @@ impl Catalogr {
                     .max_w(px(300.))
                     .text_center()
                     .text_color(t.dim)
-                    .child(said("welcome", "Add your hard drives, USB sticks and memory cards one by one, or import a library from another computer.")),
+                    .child(said("welcome", "Plug in a drive or a card and it is picked up from there. You can also add drives by hand, or import a library.")),
             )
+            .when(self.pack.is_empty(), |el| {
+                let add = link("welcome-pictures", "Add a picture pack\u{2026}", t);
+                el.child(add.on_click(cx.listener(|this, _, window, cx| this.choose_pack(window, cx))))
+            })
             .child(
                 row()
                     .gap(px(8.))
@@ -536,6 +556,7 @@ impl Render for Catalogr {
                 let kind = this.selected_drive().map_or(Kind::HardDrive, |d| d.kind);
                 this.start_adding(kind, None, window, cx);
             }))
+            .on_action(cx.listener(|this, _: &AddPictures, window, cx| this.choose_pack(window, cx)))
             .on_action(cx.listener(|this, _: &Import, window, cx| this.choose_import(window, cx)))
             .on_action(cx.listener(|this, _: &Export, window, cx| this.export(false, window, cx)))
             .on_action(cx.listener(|this, _: &ExportSpreadsheet, window, cx| this.export(true, window, cx)))

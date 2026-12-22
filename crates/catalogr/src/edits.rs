@@ -254,6 +254,10 @@ impl Catalogr {
             match changes_for(&target, &typed) {
                 Ok(changes) => {
                     self.commit(changes, cx);
+                    // A model number the pack knows brings its picture with it.
+                    if let Target::Drive(id, Field::Model) = &target {
+                        self.picture_from_model(&id.clone(), cx);
+                    }
                     // A new name can move the row out of view.
                     if let Target::Drive(id, Field::Name) = &target {
                         self.scroll_to(id);

@@ -15,6 +15,9 @@ impl Catalogr {
         if self.adding.is_some() {
             return panel.child(self.render_adding(t, window, cx)).into_any_element();
         }
+        if self.picking.is_some() {
+            return panel.child(self.render_picking(t, window, cx)).into_any_element();
+        }
         let Some(d) = self.selected_drive().cloned() else {
             let hint = if self.contents.drives.is_empty() { "" } else { "Choose a drive to see its details." };
             return panel.text_color(t.dim).child(hint).into_any_element();
@@ -47,8 +50,13 @@ impl Catalogr {
                 .child(div().when(d.description.is_empty(), |el| el.text_color(t.dim)).child(description))
                 .when(d.state != State::InUse && d.description != d.state.name(), |el| el.child(div().text_color(t.warn).child(said("state", d.state.name()))))
                 .when(d.picture.is_none(), |el| {
-                    let add = link("add-picture", "Add a picture", t);
-                    el.child(row().child(add.on_click(cx.listener(move |this, _, window, cx| this.choose_picture(id.clone(), window, cx)))))
+                    if self.pack.is_empty() {
+                        let add = link("add-picture", "Add a picture", t);
+                        el.child(row().child(add.on_click(cx.listener(move |this, _, window, cx| this.choose_picture(id.clone(), window, cx)))))
+                    } else {
+                        let choose = link("choose-model", "Choose its model", t);
+                        el.child(row().child(choose.on_click(cx.listener(move |this, _, window, cx| this.pick_model(id.clone(), window, cx)))))
+                    }
                 }),
         )
     }
@@ -65,6 +73,9 @@ impl Catalogr {
         let is_shown = |this: &Self, field: Field| !field.of(d).is_empty() || this.is_editing(&Target::Drive(d.id.clone(), field));
 
         let mut facts = column().gap(px(3.)).mb(px(14.));
+        if let Some(here) = self.plugged_as(&d.id) {
+            facts = facts.child(fact("Plugged in", said("plugged in", crate::plugged::space(here)).into_any_element(), t));
+        }
         if d.kind != Kind::Adapter || is_shown(self, Field::Size) {
             let size = Field::Size.of(d);
             let unknown = size.is_empty();
@@ -97,7 +108,11 @@ impl Catalogr {
             if is_shown(self, field) {
                 let value = self.value(d, field, field.of(d), t, cx);
                 let code = matches!(field, Field::Serial | Field::Model);
-                facts = facts.child(fact(field.label(), div().when(code, |el| el.font_family(mono()).text_size(px(12.))).child(value).into_any_element(), t));
+                let value = div().when(code, |el| el.font_family(mono()).text_size(px(12.))).child(value);
+                // What the model number stands for.
+                let product = (field == Field::Model).then(|| self.pack.find(&d.model)).flatten().map(|model| model.name.clone());
+                let product = product.map(|name| div().text_color(t.dim).text_size(px(12.)).child(said("product", name)));
+                facts = facts.child(fact(field.label(), column().child(value).children(product).into_any_element(), t));
             }
         }
 
@@ -116,6 +131,10 @@ impl Catalogr {
             let id = d.id.clone();
             let choice = Choice::new(state.name(), move |this: &mut Self, _: &mut Window, cx: &mut Context<Self>| this.set_state(&id, state, cx));
             more.push(if ix == 0 { choice.ticked(state == d.state).apart() } else { choice.ticked(state == d.state) });
+        }
+        if !self.pack.is_empty() {
+            let id = d.id.clone();
+            more.push(Choice::new("Choose its model\u{2026}", move |this, window, cx| this.pick_model(id.clone(), window, cx)).apart());
         }
         let id = d.id.clone();
         let picture = if d.picture.is_some() { "Change the picture\u{2026}" } else { "Add a picture\u{2026}" };

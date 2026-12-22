@@ -12,6 +12,7 @@ authors = ["Antoine Rossi"]
 [workspace.dependencies]
 anyhow = "1"
 catalogr-core = { path = "crates/catalogr-core" }
+catalogr-drives = { path = "crates/catalogr-drives" }
 catalogr-update = { path = "crates/catalogr-update" }
 gpui-kit = { version = "=1.1.0", default-features = false, features = ["gpui-pre", "x11"] }
 

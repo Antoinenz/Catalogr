@@ -6,8 +6,8 @@ use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    CASE_LAYOUT, Contents, Drive, Event, EventKind, Ident, Kind, Library, Place, SavedName, Slot, State, add_drive, add_place, add_saved_name, new_id, parse_size,
-    size_text,
+    CASE_LAYOUT, Contents, Drive, Event, EventKind, Ident, Kind, Library, Place, SavedName, Slot, State, add_drive, add_place, add_saved_name, new_id,
+    parse_size, size_text,
 };
 
 const FORMAT: u32 = 2;

@@ -16,7 +16,7 @@ fn pack() -> (tempfile::TempDir, Pack) {
         ("SDCZ430-064G-G46", "SanDisk Ultra Fit USB 3.2 Flash Drive - 64GB", "usb-flash-drives", "64GB", "front", "images/fit.png"),
         ("SDSSDE61-500G-G25", "SanDisk Extreme Portable SSD - 500GB", "external-ssd", "500GB", "front", "images/ssd.png"),
         ("SDSSDE61-500G-G25B", "SanDisk Extreme Portable SSD - 500GB", "external-ssd", "500GB", "front", "images/ssd-blue.png"),
-        ("SDSDXXD-064G-GN4IN", "SanDisk Extreme PRO SDXC UHS-I Card 64GB", "memory-cards", "64GB", "front", "images/memory-cards/sd-cards/pro.png"),
+        ("SDSDXXD-064G-GN4IN", "SanDisk Extreme PRO SDXC UHS-I Card 64GB", "memory-cards/sd-cards", "64GB", "front", "images/pro.png"),
         ("BAD-000001", "Outside", "usb-flash-drives", "64GB", "front", "../outside.png"),
     ];
     for row in rows {
