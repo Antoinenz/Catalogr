@@ -1,5 +1,5 @@
-//! The drives that are plugged in. Only details about them are read, never their files, and nothing
-//! needs administrator rights. Each system has a module that reads what that system reports.
+//! The drives that are plugged in. Details about them are read, and the names of their files when
+//! asked, never what is in a file. Nothing needs administrator rights. Each system has a module that reads what that system reports.
 //!
 //! The reading of those reports is built and tested everywhere. Only asking for them isn't.
 
@@ -8,6 +8,7 @@
 mod linux;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod mac;
+mod walk;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod windows;
 
@@ -15,6 +16,7 @@ use anyhow::{Context, Result, ensure};
 use catalogr_core::Plugged;
 use md5::{Digest, Md5};
 use std::process::Command;
+pub use walk::walk;
 
 /// Everything that is plugged in from outside, and cards in a built-in slot. Takes up to a few
 /// seconds, so not for the thread that draws.
