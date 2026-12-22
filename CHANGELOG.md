@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.2
+
+- A drive's details show its filesystem and volume name, as they were when it was last plugged in. Search finds them.
+- The history says what a format changed, such as exFAT to APFS.
+- An NTFS drive that moves between a Mac and a Windows or Linux computer is no longer taken for formatted.
+
 ## 0.2.1
 
 - Updating on a Mac now asks for an administrator when another account on the Mac installed Catalogr. Before, the update stopped with "Permission denied".
