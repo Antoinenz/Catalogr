@@ -8,6 +8,7 @@ mod dates;
 mod detect;
 mod files;
 mod model;
+mod pack;
 
 use std::{
     collections::HashMap,
@@ -26,6 +27,7 @@ pub use dates::{date_text, parse_date, today};
 pub use detect::{Connection as Link, Match, Plugged, Volume, find_drive, printed_size, size_fits};
 pub use files::{Imported, csv};
 pub use model::*;
+pub use pack::{Model, Pack, PackImport};
 
 /// The version of the tables. Older files are brought up to date when they are opened.
 const TABLES_VERSION: i32 = 2;
