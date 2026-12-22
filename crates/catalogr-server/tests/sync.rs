@@ -64,6 +64,8 @@ fn what_one_computer_does_reaches_the_other() {
     // Both change something before hearing from each other. Different fields both stay, and the
     // later change to the same one wins.
     a.commit(vec![Change::drive(&drive.id, "name", "From A"), Change::drive(&drive.id, "description", "Camera")]).unwrap();
+    // Edits in the same millisecond on two computers have no later one.
+    std::thread::sleep(std::time::Duration::from_millis(2));
     b.commit(vec![Change::drive(&drive.id, "name", "From B")]).unwrap();
     sync_all(&mut b).unwrap();
     sync_all(&mut a).unwrap();
