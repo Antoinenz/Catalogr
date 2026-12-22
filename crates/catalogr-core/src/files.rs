@@ -6,11 +6,11 @@ use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    CASE_LAYOUT, Contents, Drive, Event, EventKind, Kind, Library, Place, SavedName, Slot, State, add_drive, add_place, add_saved_name, new_id, parse_size,
+    CASE_LAYOUT, Contents, Drive, Event, EventKind, Ident, Kind, Library, Place, SavedName, Slot, State, add_drive, add_place, add_saved_name, new_id, parse_size,
     size_text,
 };
 
-const FORMAT: u32 = 1;
+const FORMAT: u32 = 2;
 
 /// The file is meant to be readable and easy to write by hand, so nearly everything can be left out.
 #[derive(Serialize, Deserialize)]
@@ -64,6 +64,9 @@ struct DriveEntry {
     /// Newest first.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     history: Vec<EventEntry>,
+    /// What has been read from the drive while it was plugged in.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    seen: Vec<Ident>,
 }
 
 /// `"64 GB"` or a number of bytes.
@@ -128,6 +131,7 @@ impl Library {
                 picture,
                 state: drive.state,
                 history: drive.history.iter().map(|e| EventEntry { date: e.date.clone(), kind: e.kind, note: e.note.clone() }).collect(),
+                seen: drive.idents.clone(),
             });
         }
         let file = File {
@@ -201,6 +205,7 @@ impl Library {
                 picture,
                 state: entry.state,
                 history: entry.history.into_iter().map(event).collect(),
+                idents: entry.seen,
             });
         }
         imported.drives = drives.len();

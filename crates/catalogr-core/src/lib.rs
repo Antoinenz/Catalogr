@@ -5,6 +5,7 @@
 //! and sync will send the log to other devices.
 mod clock;
 mod dates;
+mod detect;
 mod files;
 mod model;
 
@@ -22,11 +23,12 @@ use sha2::{Digest, Sha256};
 
 use clock::Clock;
 pub use dates::{date_text, parse_date, today};
+pub use detect::{Connection as Link, Match, Plugged, Volume, find_drive, printed_size, size_fits};
 pub use files::{Imported, csv};
 pub use model::*;
 
 /// The version of the tables. Older files are brought up to date when they are opened.
-const TABLES_VERSION: i32 = 1;
+const TABLES_VERSION: i32 = 2;
 
 const TABLES_1: &str = "
     CREATE TABLE setting (name TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
@@ -45,12 +47,17 @@ const TABLES_1: &str = "
     CREATE INDEX event_drive ON event (drive);
 ";
 
+const TABLES_2: &str = "
+    CREATE TABLE ident (id TEXT PRIMARY KEY, drive TEXT, kind TEXT, value TEXT, first TEXT, last TEXT, deleted INTEGER);
+";
+
 /// The fields that have a column. Changes to others come from newer versions, and stay in the log.
 const COLUMNS: &[(&str, &[&str])] = &[
     ("drive", &["name", "kind", "size", "description", "notes", "serial", "model", "place", "slot", "now_in", "picture", "state", "deleted"]),
     ("event", &["drive", "kind", "date", "note", "deleted"]),
     ("place", &["name", "layout", "deleted"]),
     ("saved_name", &["name", "deleted"]),
+    ("ident", &["drive", "kind", "value", "first", "last", "deleted"]),
 ];
 
 /// One field of one record with its new value.
@@ -100,6 +107,10 @@ pub struct Library {
     _lock: fs::File,
 }
 
+fn hash(bytes: &[u8]) -> String {
+    Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
 pub fn new_id() -> String {
     uuid::Uuid::new_v4().to_string()
 }
@@ -123,6 +134,12 @@ impl Library {
             tx.pragma_update(None, "user_version", 1)?;
             tx.commit()?;
         }
+        if version < 2 {
+            let tx = db.transaction()?;
+            tx.execute_batch(TABLES_2)?;
+            tx.pragma_update(None, "user_version", 2)?;
+            tx.commit()?;
+        }
         let device = db.query_row("SELECT value FROM setting WHERE name = 'device'", [], |r| r.get(0))?;
         let mut clock = Clock::default();
         if let Some(time) = db.query_row("SELECT max(time) FROM change", [], |r| r.get::<_, Option<String>>(0))? {
@@ -143,6 +160,12 @@ impl Library {
             self.redo.clear();
         }
         Ok(())
+    }
+
+    /// Saves what the app noticed by itself, such as the day a drive was last seen. Undo leaves it
+    /// alone, or it would take back something nobody did.
+    pub fn record_quietly(&mut self, changes: Vec<Change>) -> Result<()> {
+        self.write(changes).map(|_| ())
     }
 
     /// Takes back the last edit. Says whether there was one.
@@ -217,6 +240,15 @@ impl Library {
             let event = Event { id: r.get(1)?, kind, date: text(r.get(3)?), note: text(r.get(4)?) };
             history.entry(text(r.get(0)?)).or_default().push(event);
         }
+        let mut idents: HashMap<String, Vec<Ident>> = HashMap::new();
+        let mut query = self.db.prepare_cached("SELECT drive, kind, value, first, last FROM ident WHERE deleted = 0 ORDER BY kind, value")?;
+        let mut rows = query.query([])?;
+        while let Some(r) = rows.next()? {
+            // A kind from a newer version means nothing here.
+            let Some(kind) = IdKind::from_word(&text(r.get(1)?)) else { continue };
+            let ident = Ident { kind, value: text(r.get(2)?), first: text(r.get(3)?), last: text(r.get(4)?) };
+            idents.entry(text(r.get(0)?)).or_default().push(ident);
+        }
         let mut query = self.db.prepare_cached(
             "SELECT id, name, kind, size, description, notes, serial, model, place, slot, now_in, picture, state FROM drive
              WHERE deleted = 0 ORDER BY name COLLATE NOCASE, size, id",
@@ -226,6 +258,7 @@ impl Library {
                 let id: String = r.get(0)?;
                 Ok(Drive {
                     history: history.remove(&id).unwrap_or_default(),
+                    idents: idents.remove(&id).unwrap_or_default(),
                     id,
                     name: text(r.get(1)?),
                     kind: Kind::from_word(&text(r.get(2)?)).unwrap_or(Kind::Other),
@@ -251,7 +284,7 @@ impl Library {
 
     /// Stores a picture and returns its hash, which is what a drive refers to.
     pub fn add_picture(&self, bytes: &[u8]) -> Result<String> {
-        let hash: String = Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect();
+        let hash = hash(bytes);
         let path = self.picture_path(&hash).context("not a picture hash")?;
         if !path.exists() {
             let unfinished = path.with_extension("part");
@@ -287,7 +320,36 @@ pub fn add_drive(drive: &Drive) -> Vec<Change> {
     ];
     // Oldest first, so events of the same day keep their order.
     changes.extend(drive.history.iter().rev().flat_map(|event| add_event(id, event)));
+    changes.extend(drive.idents.iter().flat_map(|ident| add_ident(id, ident)));
     changes
+}
+
+/// The record's ID comes from what it says, so two devices that see the same thing make one record.
+pub fn add_ident(drive: &str, ident: &Ident) -> Vec<Change> {
+    let id = format!("{drive}/{}/{}", ident.kind.word(), ident.value);
+    let change = |field, value: Value| Change::new("ident", &id, field, value);
+    vec![
+        change("drive", drive.into()),
+        change("kind", ident.kind.word().into()),
+        change("value", ident.value.clone().into()),
+        change("first", ident.first.clone().into()),
+        change("last", ident.last.clone().into()),
+        change("deleted", false.into()),
+    ]
+}
+
+/// The changes that remember what was just read from a drive. Seeing the same things again on the
+/// same day changes nothing.
+pub fn saw(drive: &Drive, plugged: &Plugged, day: &str) -> Vec<Change> {
+    plugged
+        .idents()
+        .into_iter()
+        .flat_map(|(kind, value)| {
+            let known = drive.idents.iter().find(|i| i.kind == kind && i.value == value);
+            let first = known.map_or(day, |i| &i.first).to_string();
+            add_ident(&drive.id, &Ident { kind, value, first, last: day.into() })
+        })
+        .collect()
 }
 
 pub fn add_event(drive: &str, event: &Event) -> Vec<Change> {

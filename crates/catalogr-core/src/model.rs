@@ -49,6 +49,18 @@ words!(EventKind {
     Failed = "failed",
 });
 
+words!(
+    /// Something read from a drive that helps to know it again. A disk serial is the disk's own, not
+    /// its case's. A volume ID changes when the drive is formatted. A size is the exact number of bytes.
+    IdKind {
+        UsbSerial = "usb-serial",
+        DiskSerial = "disk-serial",
+        CardSerial = "card-serial",
+        Volume = "volume",
+        Size = "size",
+    }
+);
+
 impl State {
     pub fn name(self) -> &'static str {
         match self {
@@ -184,6 +196,17 @@ pub struct Drive {
     pub state: State,
     /// Newest first.
     pub history: Vec<Event>,
+    /// What has been read from it while it was plugged in.
+    pub idents: Vec<Ident>,
+}
+
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
+pub struct Ident {
+    pub kind: IdKind,
+    pub value: String,
+    /// The first and the last day it was seen.
+    pub first: String,
+    pub last: String,
 }
 
 impl Drive {
