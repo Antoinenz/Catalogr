@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1
+
+- A picture pack can now match plugged-in Samsung, Lexar, Kingston and other makers' drives, not only SanDisk and WD ones.
+
 ## 0.4.0
 
 Find a file without finding the drive.

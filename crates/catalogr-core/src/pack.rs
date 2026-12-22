@@ -43,13 +43,36 @@ fn rank(view: &str) -> usize {
     VIEWS.iter().position(|v| *v == view).unwrap_or(VIEWS.len())
 }
 
+/// The makers whose drives can be told apart: the words that name one, and its USB vendor IDs.
+/// The first is also who a product belongs to when its name says nobody.
+const MAKERS: [(&[&str], &[u16]); 9] = [
+    (&["sandisk", "wd", "western"], &[0x0781, 0x1058]),
+    (&["samsung"], &[0x04e8]),
+    (&["lexar"], &[0x21c4, 0x05dc]),
+    (&["kingston"], &[0x0951]),
+    (&["transcend"], &[0x8564]),
+    (&["crucial"], &[0x0634]), // writing-ok: the maker
+    (&["seagate"], &[0x0bc2]),
+    (&["lacie"], &[0x059f]),
+    (&["toshiba"], &[0x0480]),
+];
+
+/// The first maker a piece of text names.
+fn named_maker(text: &str) -> Option<usize> {
+    text.to_lowercase().split(|c: char| !c.is_alphanumeric()).find_map(|word| MAKERS.iter().position(|(names, _)| names.contains(&word)))
+}
+
+fn maker_of(plugged: &Plugged) -> Option<usize> {
+    let by_id = plugged.vendor_id.and_then(|id| MAKERS.iter().position(|(_, ids)| ids.contains(&id)));
+    by_id.or_else(|| named_maker(&format!("{} {}", plugged.maker, plugged.product)))
+}
+
 /// Lower case words without the things that every product's name has.
 fn words(name: &str) -> Vec<String> {
-    const FILLER: [&str; 17] =
-        ["sandisk", "wd", "usb", "flash", "drive", "memory", "card", "portable", "ssd", "pssd", "gen1", "gen2", "type", "type-c", "usb-c", "with", "for"];
+    const FILLER: [&str; 15] = ["usb", "flash", "drive", "memory", "card", "portable", "ssd", "pssd", "gen1", "gen2", "type", "type-c", "usb-c", "with", "for"];
     name.to_lowercase()
         .split(|c: char| !(c.is_alphanumeric() || c == '-' || c == '.'))
-        .filter(|word| !word.is_empty() && !FILLER.contains(word))
+        .filter(|word| !word.is_empty() && !FILLER.contains(word) && !MAKERS.iter().any(|(names, _)| names.contains(word)))
         // Versions such as "3.2", sizes such as "128gb" and codes such as "55ae" are not part of a name.
         .filter(|word| !word.chars().next().is_some_and(|c| c.is_ascii_digit()))
         .map(str::to_string)
@@ -92,13 +115,11 @@ impl Pack {
     /// The models a plugged-in drive could be, going by the name and size it reports. Card readers
     /// report nothing about the card, so there is nothing to go on for those.
     pub fn guess(&self, plugged: &Plugged) -> Vec<&Model> {
-        let says = format!("{} {}", plugged.maker, plugged.product).to_lowercase();
-        let ours = matches!(plugged.vendor_id, Some(0x0781 | 0x1058)) || ["sandisk", "wd", "western"].iter().any(|w| says.contains(w));
         let wanted = words(&plugged.product);
-        if plugged.connection != detect::Connection::Usb || !ours || wanted.is_empty() {
+        let Some(maker) = maker_of(plugged).filter(|_| plugged.connection == detect::Connection::Usb && !wanted.is_empty()) else {
             return vec![];
-        }
-        let fits = |m: &&Model| !m.kind.is_card() && m.size.is_some_and(|size| size_fits(size, plugged.size));
+        };
+        let fits = |m: &&Model| !m.kind.is_card() && named_maker(&m.name).unwrap_or(0) == maker && m.size.is_some_and(|size| size_fits(size, plugged.size));
         let scored = self.models.iter().filter(fits).filter_map(|model| {
             let has = words(&model.name);
             wanted.iter().all(|w| has.contains(w)).then(|| (has.len() - wanted.len(), model))

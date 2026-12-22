@@ -15,7 +15,7 @@ A SQLite file named `catalog.sqlite` with a table `images`, and the picture file
 | Column | Meaning |
 |---|---|
 | `model_number` | The maker's number for this exact product |
-| `product_name` | Its name. A size after ` - ` is left off |
+| `product_name` | Its name, with the maker's in it (a name with none is taken to be SanDisk's). A size after ` - ` is left off |
 | `section` | `usb-flash-drives`, `external-ssd`, `memory-cards/sd-cards` or `memory-cards/microsd-cards` |
 | `capacity` | Such as `64GB` or `1TB` |
 | `view` | `front` is used when there is one, then `closed`, `product` and the others |
@@ -27,7 +27,7 @@ One row for each picture of each model.
 
 | Drive | How |
 |---|---|
-| USB stick or SSD | The words of the name it reports, and its size, against the product names. Only for makers whose USB vendor ID or name matches: SanDisk and WD so far |
+| USB stick or SSD | The words of the name it reports, and its size, against the names of its own maker's products |
 | SD or microSD card | It reports nothing about its model, so it is picked from pictures of its size |
 | Any | A model number typed by hand |
 

@@ -17,6 +17,9 @@ fn pack() -> (tempfile::TempDir, Pack) {
         ("SDSSDE61-500G-G25", "SanDisk Extreme Portable SSD - 500GB", "external-ssd", "500GB", "front", "images/ssd.png"),
         ("SDSSDE61-500G-G25B", "SanDisk Extreme Portable SSD - 500GB", "external-ssd", "500GB", "front", "images/ssd-blue.png"),
         ("SDSDXXD-064G-GN4IN", "SanDisk Extreme PRO SDXC UHS-I Card 64GB", "memory-cards/sd-cards", "64GB", "front", "images/pro.png"),
+        ("MU-PC1T0T", "Samsung Portable SSD T7", "external-ssd", "1TB", "front", "images/t7.png"),
+        ("MU-PE1T0S", "Samsung Portable SSD T7 Shield", "external-ssd", "1TB", "front", "images/shield.png"),
+        ("LEXAR-ULTRA", "Lexar JumpDrive Ultra Flash Drive", "usb-flash-drives", "64GB", "front", "images/lexar.png"),
         ("BAD-000001", "Outside", "usb-flash-drives", "64GB", "front", "../outside.png"),
     ];
     for row in rows {
@@ -29,7 +32,7 @@ fn pack() -> (tempfile::TempDir, Pack) {
     }
     let library = tempdir().unwrap();
     let done = Library::add_pack(folder.path(), library.path(), |bytes| Ok(bytes.to_vec())).unwrap();
-    assert_eq!(done, PackImport { models: 6, pictures: 5 });
+    assert_eq!(done, PackImport { models: 9, pictures: 8 });
     let pack = Pack::open(library.path());
     (library, pack)
 }
@@ -74,6 +77,18 @@ fn a_usb_drive_is_guessed_by_its_name_and_size() {
     assert!(pack.guess(&stick("SanDisk 3.2Gen1", 61_500_000_000)).is_empty());
     assert!(pack.guess(&Plugged { vendor_id: Some(0x0951), ..stick("Ultra", 61_500_000_000) }).is_empty());
     assert!(pack.guess(&Plugged { connection: Link::Reader, ..stick("Ultra", 61_500_000_000) }).is_empty());
+}
+
+#[test]
+fn a_drive_is_only_matched_with_its_own_makers_products() {
+    let (_library, pack) = pack();
+    let samsung = |product: &str| Plugged { vendor_id: Some(0x04e8), maker: "Samsung".into(), ..stick(product, 1_000_204_886_016) };
+    assert_eq!(numbers(pack.guess(&samsung("PSSD T7"))), ["MU-PC1T0T"]);
+    assert_eq!(numbers(pack.guess(&samsung("PSSD T7 Shield"))), ["MU-PE1T0S"]);
+    // "Ultra" is a SanDisk name and a Lexar one. An unknown vendor ID goes by what the drive says.
+    let lexar = Plugged { vendor_id: None, maker: "Lexar".into(), ..stick("Ultra", 61_500_000_000) };
+    assert_eq!(numbers(pack.guess(&lexar)), ["LEXAR-ULTRA"]);
+    assert_eq!(numbers(pack.guess(&stick("Ultra", 61_500_000_000))), ["SDCZ48-064G-U46"]);
 }
 
 #[test]
