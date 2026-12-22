@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- Updating on a Mac now asks for an administrator when another account on the Mac installed Catalogr. Before, the update stopped with "Permission denied".
+
 ## 0.2.0
 
 Plug a drive in and Catalogr picks it up.

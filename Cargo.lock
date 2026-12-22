@@ -938,7 +938,7 @@ checksum = "37b2a672a2cb129a2e41c10b1224bb368f9f37a2b16b612598138befd7b37eb5"
 
 [[package]]
 name = "catalogr"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "catalogr-core",
@@ -953,7 +953,7 @@ dependencies = [
 
 [[package]]
 name = "catalogr-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "jiff 0.2.46",
@@ -967,7 +967,7 @@ dependencies = [
 
 [[package]]
 name = "catalogr-drives"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "catalogr-core",
@@ -980,7 +980,7 @@ dependencies = [
 
 [[package]]
 name = "catalogr-update"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "ed25519-dalek",
