@@ -23,8 +23,26 @@ pub struct Picking {
 
 /// A name without what every product of its sort is called, which would not fit under a picture.
 fn short_name(name: &str) -> String {
-    const COMMON: [&str; 14] =
-        ["sandisk", "sd", "sdhc", "sdxc", "microsd", "microsdhc", "microsdxc", "card", "memory", "flash", "drive", "usb", "uhs-i", "and"];
+    // The maker is on the picture, and offered above them all.
+    const COMMON: [&str; 17] = [
+        "sandisk",
+        "samsung",
+        "lexar",
+        "transcend",
+        "sd",
+        "sdhc",
+        "sdxc",
+        "microsd",
+        "microsdhc",
+        "microsdxc",
+        "card",
+        "memory",
+        "flash",
+        "drive",
+        "usb",
+        "uhs-i",
+        "and",
+    ];
     let words = name.split_whitespace().filter(|word| !COMMON.contains(&word.to_lowercase().as_str()));
     words.collect::<Vec<_>>().join(" ")
 }
@@ -234,5 +252,6 @@ mod tests {
     fn captions_leave_out_what_every_card_is_called() {
         assert_eq!(short_name("SANDISK Ultra SDHC UHS-I and SDXC UHS-I Card"), "Ultra");
         assert_eq!(short_name("SanDisk Extreme PRO microSDXC UHS-II Card"), "Extreme PRO UHS-II");
+        assert_eq!(short_name("Samsung EVO Plus microSD Card"), "EVO Plus");
     }
 }
