@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0
+
+Your library on all your computers, through a server of your own.
+
+- Sync (Library, then Sync): pair each computer with a code. Changes are sent a couple of seconds after you make them, and pictures go with them.
+- The server, `catalogr-server`, is a new download for Linux. [Setting it up](https://github.com/Antoinenz/Catalogr/blob/main/docs/development/server.md).
+- Undo leaves alone what another computer has changed since.
+- Importing the same file on two computers that sync makes one of each place.
+
 ## 0.2.2
 
 - A drive's details show its filesystem and volume name, as they were when it was last plugged in. Search finds them.
