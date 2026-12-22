@@ -5,7 +5,7 @@ use anyhow::{Context, Result};
 use catalogr_core::{Kind, Link, Plugged, Volume};
 use serde_json::Value;
 
-use crate::{run, volume_ids};
+use crate::{filesystem_name, run, volume_ids};
 
 const SCRIPT: &str = r#"
 $ErrorActionPreference = 'SilentlyContinue'
@@ -89,6 +89,7 @@ fn parse(json: &[u8]) -> Result<Vec<Plugged>> {
                 ids: volume_ids(&text(v, "fs"), &dashed(&text(v, "serial")), v["size"].as_u64().unwrap_or(0)),
                 mounted: (!letter.is_empty()).then(|| PathBuf::from(format!("{letter}:\\"))),
                 free: v["free"].as_u64(),
+                filesystem: filesystem_name(&text(v, "fs"), v["size"].as_u64().unwrap_or(0)),
             }
         });
         Plugged {

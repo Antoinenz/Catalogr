@@ -25,6 +25,8 @@ pub struct Volume {
     pub ids: Vec<String>,
     pub mounted: Option<PathBuf>,
     pub free: Option<u64>,
+    /// Such as `exFAT`. Empty if the system can't tell.
+    pub filesystem: String,
 }
 
 /// What a computer reports about a drive.
@@ -51,6 +53,13 @@ impl Plugged {
         let serials = [(IdKind::UsbSerial, usb), (IdKind::DiskSerial, &self.disk_serial), (IdKind::CardSerial, &self.card_serial)];
         let mut idents: Vec<_> = serials.into_iter().filter(|(_, v)| is_serial(v)).map(|(kind, v)| (kind, v.trim().to_string())).collect();
         idents.extend(self.volumes.iter().flat_map(|v| &v.ids).map(|id| (IdKind::Volume, id.clone())));
+        let told = self.volumes.iter().flat_map(|v| [(IdKind::Filesystem, &v.filesystem), (IdKind::VolumeName, &v.name)]);
+        for (kind, value) in told {
+            let ident = (kind, value.trim().to_string());
+            if !ident.1.is_empty() && !idents.contains(&ident) {
+                idents.push(ident);
+            }
+        }
         if self.size > 0 {
             idents.push((IdKind::Size, self.size.to_string()));
         }

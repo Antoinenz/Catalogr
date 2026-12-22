@@ -1,7 +1,7 @@
 //! The drives that are plugged in: noticing them, knowing them again, and starting a new one.
 use std::time::Duration;
 
-use catalogr_core::{Change, Drive, Event, EventKind, IdKind, Kind, Link, Match, Plugged, Volume, find_drive, new_id, printed_size, saw, size_text, today};
+use catalogr_core::{Change, Drive, Kind, Link, Match, Plugged, Volume, find_drive, printed_size, size_text, today};
 use gpui_kit::base::Button;
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, Window, div, px};
@@ -47,7 +47,10 @@ const MADE_UP: &str = "made-up";
 fn made_up() -> Option<Plugged> {
     let wanted = std::env::var("CATALOGR_PLUG").ok().filter(|_| cfg!(debug_assertions))?;
     let parts: Vec<&str> = wanted.split(':').collect();
-    let volume = |name: &str| vec![Volume { name: name.into(), ids: vec!["MADE-UP".into()], mounted: Some(name.into()), free: Some(12_000_000_000) }];
+    let volume = |name: &str| {
+        let (ids, mounted, filesystem) = (vec!["MADE-UP".into()], Some(name.into()), "exFAT".into());
+        vec![Volume { name: name.into(), ids, mounted, free: Some(12_000_000_000), filesystem }]
+    };
     let plugged = Plugged { key: MADE_UP.into(), usb_serial: "MADEUP0001".into(), ..Default::default() };
     Some(match parts[..] {
         ["stick", product, size] => {
@@ -131,23 +134,8 @@ impl Catalogr {
 
     /// Writes down what a plugged-in drive reports, and what that says about it.
     pub fn remember(&mut self, id: &str, plugged: &Plugged, cx: &mut Context<Self>) {
-        let Some(drive) = self.drive(id).cloned() else { return };
-        let mut changes = saw(&drive, plugged, &today());
-        // Its volume IDs are all new, so something has written it over.
-        let had: Vec<_> = drive.idents.iter().filter(|i| i.kind == IdKind::Volume).map(|i| &i.value).collect();
-        let has: Vec<_> = plugged.volumes.iter().flat_map(|v| &v.ids).collect();
-        if !had.is_empty() && !has.is_empty() && !has.iter().any(|id| had.contains(id)) {
-            let note = "Noticed when it was plugged in".to_string();
-            changes.extend(catalogr_core::add_event(id, &Event { id: new_id(), kind: EventKind::Formatted, date: today(), note }));
-            // The old IDs would still match a copy made before the format.
-            changes.extend(
-                drive
-                    .idents
-                    .iter()
-                    .filter(|i| i.kind == IdKind::Volume)
-                    .map(|i| Change::new("ident", &format!("{id}/{}/{}", i.kind.word(), i.value), "deleted", true)),
-            );
-        }
+        let Some(drive) = self.drive(id) else { return };
+        let changes = catalogr_core::remember(drive, plugged, &today());
         let result = self.library.record_quietly(changes);
         self.reload(result, cx);
         self.name_model(id, plugged, cx);

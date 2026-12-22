@@ -228,3 +228,66 @@ fn every_slot_is_listed_once() {
     assert_eq!(codes.len(), 36);
     assert!(codes.iter().all(|code| Slot::parse(code).is_some()));
 }
+
+/// A drive after it has been plugged in with these volumes, each an ID, a filesystem and a name.
+fn plug(library: &mut Library, id: &str, volumes: &[(&str, &str, &str)], day: &str) -> Drive {
+    let volumes =
+        volumes.iter().map(|&(id, filesystem, name)| Volume { ids: vec![id.into()], filesystem: filesystem.into(), name: name.into(), ..Default::default() });
+    let plugged = Plugged { volumes: volumes.collect(), size: 1000, ..Default::default() };
+    let drive = library.contents().unwrap().drives.into_iter().find(|d| d.id == id).unwrap();
+    library.record_quietly(remember(&drive, &plugged, day)).unwrap();
+    library.contents().unwrap().drives.into_iter().find(|d| d.id == id).unwrap()
+}
+
+fn read(drive: &Drive, kind: IdKind) -> Vec<&str> {
+    drive.read(kind).collect()
+}
+
+fn happened(drive: &Drive) -> Vec<(EventKind, &str)> {
+    drive.history.iter().map(|e| (e.kind, e.note.as_str())).collect()
+}
+
+#[test]
+fn a_format_is_written_down_with_what_the_filesystem_was() {
+    let (_folder, mut library) = library();
+    let a = drive("A");
+    library.commit(add_drive(&a)).unwrap();
+    let seen = plug(&mut library, &a.id, &[("1111-1111", "exFAT", "PHOTOS")], "2026-01-01");
+    assert_eq!((read(&seen, IdKind::Filesystem), read(&seen, IdKind::VolumeName)), (vec!["exFAT"], vec!["PHOTOS"]));
+    assert!(seen.matches("photos exfat") && seen.history.is_empty());
+
+    // Renamed, which is not worth a line in the history.
+    let renamed = plug(&mut library, &a.id, &[("1111-1111", "exFAT", "HOLIDAY")], "2026-01-02");
+    assert_eq!(read(&renamed, IdKind::VolumeName), ["HOLIDAY"]);
+    assert!(renamed.history.is_empty());
+
+    let formatted = plug(&mut library, &a.id, &[("2222-2222", "FAT32", "")], "2026-01-03");
+    assert_eq!(happened(&formatted), [(EventKind::Formatted, "exFAT to FAT32, noticed when it was plugged in")]);
+    assert_eq!((read(&formatted, IdKind::Volume), read(&formatted, IdKind::Filesystem)), (vec!["2222-2222"], vec!["FAT32"]));
+
+    // Formatted again the same way.
+    let again = plug(&mut library, &a.id, &[("3333-3333", "FAT32", "")], "2026-01-04");
+    assert_eq!(happened(&again)[0], (EventKind::Formatted, "Noticed when it was plugged in"));
+
+    // Converted where it is.
+    let converted = plug(&mut library, &a.id, &[("3333-3333", "NTFS", "")], "2026-01-05");
+    assert_eq!(happened(&converted)[0], (EventKind::Note, "FAT32 to NTFS, noticed when it was plugged in"));
+}
+
+#[test]
+fn what_one_computer_cannot_read_is_not_taken_for_gone() {
+    let (_folder, mut library) = library();
+    let a = drive("A");
+    library.commit(add_drive(&a)).unwrap();
+    // A card from a Raspberry Pi, read on Linux, then on a Mac, which can't read the second part.
+    let both = [("AAAA-AAAA", "FAT32", "bootfs"), ("b7b1e4c2-0000-0000-0000-000000000000", "ext4", "rootfs")];
+    plug(&mut library, &a.id, &both, "2026-01-01");
+    let on_mac = plug(&mut library, &a.id, &both[..1], "2026-01-02");
+    assert_eq!(read(&on_mac, IdKind::Filesystem), ["FAT32", "ext4"]);
+    let back = plug(&mut library, &a.id, &both, "2026-01-03");
+    assert!(back.history.is_empty());
+    assert_eq!(read(&back, IdKind::Volume).len(), 2);
+    // An ID written another way by another system isn't a format either.
+    let other = plug(&mut library, &a.id, &[("A2B4C6D8E0F21234", "FAT32", "bootfs")], "2026-01-04");
+    assert!(other.history.is_empty());
+}

@@ -50,7 +50,9 @@ Known bad serials (all zeros, `0123456789ABCDEF`, or one already used by two dri
 
 ### Formatted, emptied, erased
 
-- A known drive with a new volume ID was formatted. The app knows it happened between the last check and now, and stores that range. The question it asks is in [check.html](mockups/check.html).
+- A known drive was formatted if a volume ID is gone and there is a new one of the same length. The length matters because systems write some IDs differently (an NTFS volume has a long UUID on macOS and 8 characters on Windows), and can't read every filesystem. The history says what changed, such as "exFAT to APFS". The question asked when the drive isn't certain is in [check.html](mockups/check.html).
+- The filesystem and volume name are stored with the IDs. A computer that doesn't see all the volume IDs a drive had only adds to them, so a card from a Raspberry Pi keeps its `ext4` after a visit to a Mac.
+- A filesystem converted without a new ID gets a note in the history.
 - The same volume ID with nearly all files gone was emptied: "Emptied since 1 October. 1,204 files are gone."
 - Erased is something the owner records, with a date and a note, because no trace of it can be read from the drive.
 

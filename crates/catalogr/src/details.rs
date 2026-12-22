@@ -1,5 +1,5 @@
 //! The panel on the right. Values are text until they are clicked.
-use catalogr_core::{Drive, EventKind, Kind, State, date_text};
+use catalogr_core::{Drive, EventKind, IdKind, Kind, State, date_text};
 use gpui_kit::base::Button;
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, ExternalPaths, FontWeight, SharedString, Window, div, px};
@@ -75,6 +75,14 @@ impl Catalogr {
         let mut facts = column().gap(px(3.)).mb(px(14.));
         if let Some(here) = self.plugged_as(&d.id) {
             facts = facts.child(fact("Plugged in", said("plugged in", crate::plugged::space(here)).into_any_element(), t));
+        }
+        // As it was the last time it was plugged in.
+        let joined = |kind| d.read(kind).collect::<Vec<_>>().join(", ");
+        let (filesystem, volume) = (joined(IdKind::Filesystem), joined(IdKind::VolumeName));
+        if !filesystem.is_empty() || !volume.is_empty() {
+            let name = (!volume.is_empty()).then(|| div().text_color(t.dim).text_size(px(12.)).child(said("volume", volume)));
+            let value = column().child(said("filesystem", if filesystem.is_empty() { "Unknown".into() } else { filesystem })).children(name);
+            facts = facts.child(fact("Format", value.into_any_element(), t));
         }
         if d.kind != Kind::Adapter || is_shown(self, Field::Size) {
             let size = Field::Size.of(d);

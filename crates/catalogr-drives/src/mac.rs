@@ -5,7 +5,7 @@ use anyhow::{Context, Result};
 use catalogr_core::{Kind, Link, Plugged, Volume};
 use plist::{Dictionary, Value};
 
-use crate::run;
+use crate::{filesystem_name, run};
 
 pub fn scan() -> Result<Vec<Plugged>> {
     let list = read(&run("diskutil", &["list", "-plist"])?)?;
@@ -17,12 +17,14 @@ pub fn scan() -> Result<Vec<Plugged>> {
         let Ok(info) = run("diskutil", &["info", "-plist", name]).and_then(|out| read(&out)) else { continue };
         let Some(info) = info.as_dictionary() else { continue };
         if let Some(mut plugged) = plugged(name, info, usb.get(name)) {
-            plugged.volumes = volumes(&list, name);
-            for volume in &mut plugged.volumes {
-                let Some(at) = volume.mounted.as_ref().and_then(|path| path.to_str()) else { continue };
-                let info = run("diskutil", &["info", "-plist", at]).and_then(|out| read(&out)).ok();
-                let free = |key| info.as_ref().and_then(Value::as_dictionary).and_then(|info| number(info, key)).filter(|n| *n > 0);
-                volume.free = free("APFSContainerFree").or_else(|| free("FreeSpace"));
+            for (part, mut volume) in volumes(&list, name) {
+                if let Some(info) = run("diskutil", &["info", "-plist", &part]).and_then(|out| read(&out)).ok().as_ref().and_then(Value::as_dictionary) {
+                    let free = |key| number(info, key).filter(|n| *n > 0);
+                    volume.free = volume.mounted.as_ref().and_then(|_| free("APFSContainerFree").or_else(|| free("FreeSpace")));
+                    let size = number(info, "TotalSize").unwrap_or(0);
+                    volume.filesystem = filesystem_name(text(info, "FilesystemType").unwrap_or_default(), size);
+                }
+                plugged.volumes.push(volume);
             }
             found.push(plugged);
         }
@@ -100,8 +102,8 @@ fn plugged(name: &str, info: &Dictionary, usb: Option<&Usb>) -> Option<Plugged> 
     Some(plugged)
 }
 
-/// The volumes on a disk, also the ones inside an APFS container on one of its partitions.
-fn volumes(list: &Value, disk: &str) -> Vec<Volume> {
+/// The volumes on a disk, each with the system's name for it, also the ones inside an APFS container on one of its partitions.
+fn volumes(list: &Value, disk: &str) -> Vec<(String, Volume)> {
     let volume = |of: &Dictionary| {
         // Every disk made on a Mac has this one, and its ID is the same on many of them.
         if text(of, "Content") == Some("EFI") {
@@ -110,7 +112,8 @@ fn volumes(list: &Value, disk: &str) -> Vec<Volume> {
         let id = text(of, "VolumeUUID").map(str::to_uppercase);
         let name = text(of, "VolumeName").unwrap_or_default().to_string();
         let mounted = text(of, "MountPoint").filter(|p| !p.is_empty()).map(PathBuf::from);
-        (id.is_some() || mounted.is_some()).then(|| Volume { name, ids: id.into_iter().collect(), mounted, free: None })
+        let part = text(of, "DeviceIdentifier").unwrap_or_default().to_string();
+        (id.is_some() || mounted.is_some()).then(|| (part, Volume { name, ids: id.into_iter().collect(), mounted, ..Default::default() }))
     };
     let mut found = vec![];
     for entry in disks(list) {

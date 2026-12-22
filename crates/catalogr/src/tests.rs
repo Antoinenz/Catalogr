@@ -302,7 +302,8 @@ fn a_screen_reader_can_read_the_case_and_the_table(cx: &mut TestAppContext) {
 }
 
 fn card_in_reader(volume: &str) -> Plugged {
-    let volume = Volume { name: "EOS_DIGITAL".into(), ids: vec![volume.into()], ..Default::default() };
+    let (name, filesystem) = ("EOS_DIGITAL".into(), "exFAT".into());
+    let volume = Volume { name, ids: vec![volume.into()], filesystem, ..Default::default() };
     Plugged { key: "disk9".into(), connection: Link::Reader, kind: Kind::Sd, size: 31_914_983_424, volumes: vec![volume], ..Default::default() }
 }
 
@@ -313,20 +314,21 @@ fn plug(cx: &mut TestAppContext, window: AnyWindowHandle, app: &Entity<Catalogr>
 #[gpui_kit::test]
 fn a_new_card_is_added_from_what_it_reports_and_known_the_next_time(cx: &mut TestAppContext) {
     let Open { window, app, folder: _folder } = open_with(cx, false);
-    plug(cx, window, &app, vec![card_in_reader("FIRST")]);
+    plug(cx, window, &app, vec![card_in_reader("1111-1111")]);
     app.read_with(cx, |app, _| assert!(app.adding.is_some()));
     enter(cx, window, "Alex");
     let id = app.read_with(cx, |app, _| {
         let card = &app.contents.drives[0];
         assert_eq!((card.name.as_str(), card.kind, card.size), ("Alex", Kind::Sd, Some(32_000_000_000)));
         assert!(card.serial.is_empty(), "the reader's serial number is not the card's");
-        assert_eq!(card.idents.len(), 2);
+        // The volume ID, size, filesystem and name.
+        assert_eq!(card.idents.len(), 4);
         card.id.clone()
     });
     // Out and in again.
     plug(cx, window, &app, vec![]);
     app.update(cx, |app, _| app.selected = None);
-    plug(cx, window, &app, vec![card_in_reader("FIRST")]);
+    plug(cx, window, &app, vec![card_in_reader("1111-1111")]);
     app.read_with(cx, |app, _| {
         assert!(app.adding.is_none());
         assert_eq!(app.selected.as_deref(), Some(id.as_str()));
@@ -337,10 +339,10 @@ fn a_new_card_is_added_from_what_it_reports_and_known_the_next_time(cx: &mut Tes
 #[gpui_kit::test]
 fn a_formatted_card_is_asked_about_and_the_format_is_written_down(cx: &mut TestAppContext) {
     let Open { window, app, folder: _folder } = open_with(cx, false);
-    plug(cx, window, &app, vec![card_in_reader("FIRST")]);
+    plug(cx, window, &app, vec![card_in_reader("1111-1111")]);
     enter(cx, window, "Alex");
     plug(cx, window, &app, vec![]);
-    plug(cx, window, &app, vec![card_in_reader("SECOND")]);
+    plug(cx, window, &app, vec![card_in_reader("2222-2222")]);
     let id = app.read_with(cx, |app, _| app.contents.drives[0].id.clone());
     with(cx, window, |window, cx| window.click(named("this-one", &id), cx));
     app.read_with(cx, |app, _| {
@@ -357,7 +359,7 @@ fn a_formatted_card_is_asked_about_and_the_format_is_written_down(cx: &mut TestA
 #[gpui_kit::test]
 fn a_drive_that_was_typed_in_is_offered_when_it_is_plugged_in(cx: &mut TestAppContext) {
     let (window, app, _folder) = open(cx);
-    plug(cx, window, &app, vec![card_in_reader("FIRST")]);
+    plug(cx, window, &app, vec![card_in_reader("1111-1111")]);
     with(cx, window, |window, cx| window.click(named("this-one", "ultra-32"), cx));
     app.read_with(cx, |app, _| assert!(app.plugged_as("ultra-32").is_some() && app.adding.is_none()));
 }
@@ -365,7 +367,7 @@ fn a_drive_that_was_typed_in_is_offered_when_it_is_plugged_in(cx: &mut TestAppCo
 #[gpui_kit::test]
 fn a_form_for_a_drive_that_is_pulled_out_closes(cx: &mut TestAppContext) {
     let Open { window, app, folder: _folder } = open_with(cx, false);
-    plug(cx, window, &app, vec![card_in_reader("FIRST")]);
+    plug(cx, window, &app, vec![card_in_reader("1111-1111")]);
     plug(cx, window, &app, vec![]);
     app.read_with(cx, |app, _| assert!(app.adding.is_none() && app.contents.drives.is_empty()));
 }

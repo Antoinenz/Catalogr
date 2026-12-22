@@ -7,7 +7,7 @@ The same tables exist on every device and on the server. Ids are random UUIDs ma
 | Table | Holds |
 |---|---|
 | `drive` | Name, type (hard drive, SSD, USB stick, SD, microSD, adapter, other), size, description, notes, where it is kept, where it is now if that is somewhere else, picture, serial number and model as typed in by hand, state (in use, doesn't mount, lost, given away) |
-| `ident` | One row per ID read from a drive: drive, kind, value, first seen, last seen |
+| `ident` | One row per thing read from a drive (its IDs, filesystems and volume names): drive, kind, value, first seen, last seen |
 | `event` | Drive, type (added, checked, formatted, emptied, erased, moved, failed, note), when, the earliest it could have been, which device, details |
 | `place` | Name, and a layout if it is a case: a template and its slots |
 | `picture` | Hash, size, where it came from |

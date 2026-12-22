@@ -8,7 +8,7 @@ use anyhow::{Context, Result};
 use catalogr_core::{Kind, Link, Plugged, Volume};
 use serde_json::Value;
 
-use crate::{run, volume_ids};
+use crate::{filesystem_name, run, volume_ids};
 
 pub fn scan() -> Result<Vec<Plugged>> {
     let columns = "NAME,TYPE,TRAN,RM,SIZE,MODEL,VENDOR,SERIAL,FSTYPE,LABEL,UUID,MOUNTPOINT,FSAVAIL,ROTA";
@@ -102,6 +102,7 @@ fn parse(lsblk: &[u8], sys: &Path) -> Result<Vec<Plugged>> {
                 ids: volume_ids(&filesystem, &id, number(part, "size").unwrap_or(0)),
                 mounted: Some(mounted).filter(|m| !m.is_empty()).map(PathBuf::from),
                 free: number(part, "fsavail"),
+                filesystem: filesystem_name(&filesystem, number(part, "size").unwrap_or(0)),
             });
         }
         found.push(plugged);

@@ -340,18 +340,59 @@ pub fn add_ident(drive: &str, ident: &Ident) -> Vec<Change> {
     ]
 }
 
-/// The changes that remember what was just read from a drive. Seeing the same things again on the
-/// same day changes nothing.
-pub fn saw(drive: &Drive, plugged: &Plugged, day: &str) -> Vec<Change> {
-    plugged
-        .idents()
-        .into_iter()
+/// The changes that remember what was just read from a drive, and what that says happened to it.
+/// Seeing the same things again on the same day changes nothing.
+pub fn remember(drive: &Drive, plugged: &Plugged, day: &str) -> Vec<Change> {
+    let now = plugged.idents();
+    let is_now = |ident: &Ident| now.iter().any(|(kind, value)| *kind == ident.kind && *value == ident.value);
+    let had = |kind: IdKind| drive.idents.iter().filter(move |i| i.kind == kind);
+    let values = |kind: IdKind| now.iter().filter(move |(k, _)| *k == kind).map(|(_, value)| value.as_str());
+    let forget = |ident: &Ident| Change::new("ident", &format!("{}/{}/{}", drive.id, ident.kind.word(), ident.value), "deleted", true);
+
+    // Written over: an ID is gone and there is a new one of the same sort. Systems write some IDs
+    // differently and can't read every filesystem, so an ID that is only missing proves nothing.
+    let new: Vec<&str> = values(IdKind::Volume).filter(|value| !had(IdKind::Volume).any(|i| i.value == *value)).collect();
+    let formatted = had(IdKind::Volume).any(|old| !is_now(old) && new.iter().any(|new| new.len() == old.value.len()));
+    // This computer saw everything that was there before, so what it doesn't see now is gone.
+    let saw_all = had(IdKind::Volume).all(is_now);
+
+    let mut changes: Vec<Change> = now
+        .iter()
         .flat_map(|(kind, value)| {
-            let known = drive.idents.iter().find(|i| i.kind == kind && i.value == value);
+            let known = drive.idents.iter().find(|i| i.kind == *kind && i.value == *value);
             let first = known.map_or(day, |i| &i.first).to_string();
-            add_ident(&drive.id, &Ident { kind, value, first, last: day.into() })
+            add_ident(&drive.id, &Ident { kind: *kind, value: value.clone(), first, last: day.into() })
         })
-        .collect()
+        .collect();
+    if formatted {
+        // The old IDs would still match a copy made before the format.
+        changes.extend(had(IdKind::Volume).filter(|i| !is_now(i)).map(forget));
+    }
+    if formatted || saw_all {
+        for kind in [IdKind::Filesystem, IdKind::VolumeName] {
+            if values(kind).next().is_some() {
+                changes.extend(had(kind).filter(|i| !is_now(i)).map(forget));
+            }
+        }
+    }
+
+    let mut was: Vec<&str> = had(IdKind::Filesystem).map(|i| i.value.as_str()).collect();
+    let mut is: Vec<&str> = values(IdKind::Filesystem).collect();
+    was.sort_unstable();
+    is.sort_unstable();
+    let changed = !was.is_empty() && !is.is_empty() && was != is;
+    let change = format!("{} to {}", was.join(" and "), is.join(" and "));
+    let event = if formatted {
+        let note = if changed { format!("{change}, noticed when it was plugged in") } else { "Noticed when it was plugged in".into() };
+        Some((EventKind::Formatted, note))
+    } else {
+        // Converted where it is, which keeps the ID.
+        (changed && saw_all).then(|| (EventKind::Note, format!("{change}, noticed when it was plugged in")))
+    };
+    if let Some((kind, note)) = event {
+        changes.extend(add_event(&drive.id, &Event { id: new_id(), kind, date: day.into(), note }));
+    }
+    changes
 }
 
 pub fn add_event(drive: &str, event: &Event) -> Vec<Change> {

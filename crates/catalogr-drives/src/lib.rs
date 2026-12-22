@@ -58,6 +58,24 @@ fn run(program: &str, args: &[&str]) -> Result<Vec<u8>> {
     Ok(out.stdout)
 }
 
+/// One way of writing each filesystem, whichever system said it.
+fn filesystem_name(kind: &str, bytes: u64) -> String {
+    match kind.to_lowercase().as_str() {
+        "" => String::new(),
+        "exfat" => "exFAT".into(),
+        "fat32" => "FAT32".into(),
+        // FAT up to 2 GB is the older FAT16.
+        "vfat" | "msdos" if bytes > 2 << 30 => "FAT32".into(),
+        "fat" | "fat16" | "vfat" | "msdos" => "FAT".into(),
+        "ntfs" => "NTFS".into(),
+        "apfs" => "APFS".into(),
+        "hfs" | "hfsplus" => "HFS+".into(),
+        "crypto_luks" => "Encrypted (LUKS)".into(),
+        "bitlocker" => "Encrypted (BitLocker)".into(),
+        _ => kind.to_string(),
+    }
+}
+
 /// The ways of writing the ID of a volume whose system shows the 4-byte number written when it was
 /// formatted, such as `6B29-DCDE`. The first is that number. For FAT32 and exFAT the second is the
 /// longer ID that macOS shows, worked out from it, so a card checked on one system is known on another.
@@ -109,6 +127,17 @@ mod tests {
         assert_eq!(volume_ids("ntfs", "a2b4c6d8e0f21234", 0), ["A2B4C6D8E0F21234"]);
         assert_eq!(volume_ids("ntfs", "3B32-16F7", 0), ["3B32-16F7"]);
         assert!(volume_ids("exfat", "", 1).is_empty());
+    }
+
+    #[test]
+    fn each_system_names_filesystems_the_same() {
+        let big = 32_000_000_000;
+        for (said, shown) in
+            [("vfat", "FAT32"), ("msdos", "FAT32"), ("FAT32", "FAT32"), ("exfat", "exFAT"), ("exFAT", "exFAT"), ("hfs", "HFS+"), ("ext4", "ext4"), ("", "")]
+        {
+            assert_eq!(filesystem_name(said, big), shown);
+        }
+        assert_eq!(filesystem_name("msdos", 1_000_000_000), "FAT");
     }
 
     /// Only that asking works on the system the tests run on. What is plugged in varies.

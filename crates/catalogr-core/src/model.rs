@@ -50,14 +50,17 @@ words!(EventKind {
 });
 
 words!(
-    /// Something read from a drive that helps to know it again. A disk serial is the disk's own, not
-    /// its case's. A volume ID changes when the drive is formatted. A size is the exact number of bytes.
+    /// Something read from a drive. Most help to know it again: a disk serial is the disk's own, not
+    /// its case's, a volume ID changes when the drive is formatted, and a size is the exact number of
+    /// bytes. The filesystem and the volume's name only say what was on it.
     IdKind {
         UsbSerial = "usb-serial",
         DiskSerial = "disk-serial",
         CardSerial = "card-serial",
         Volume = "volume",
         Size = "size",
+        Filesystem = "filesystem",
+        VolumeName = "volume-name",
     }
 );
 
@@ -226,10 +229,17 @@ impl Drive {
         self.history.iter().find(|e| e.kind == EventKind::Checked).map(|e| e.date.as_str())
     }
 
+    /// What has been read from it of one kind, such as its filesystems.
+    pub fn read(&self, kind: IdKind) -> impl Iterator<Item = &str> {
+        self.idents.iter().filter(move |i| i.kind == kind).map(|i| i.value.as_str())
+    }
+
     /// Whether every word of the query is somewhere in the drive's own details.
     pub fn matches(&self, query: &str) -> bool {
         let size = self.size.map(size_text).unwrap_or_default();
-        let text = [&self.name, &self.description, &self.notes, &self.serial, &self.model, &self.now_in, &size, self.kind.name()].join("\n").to_lowercase();
+        let mut text: Vec<&str> = vec![&self.name, &self.description, &self.notes, &self.serial, &self.model, &self.now_in, &size, self.kind.name()];
+        text.extend(self.read(IdKind::VolumeName).chain(self.read(IdKind::Filesystem)));
+        let text = text.join("\n").to_lowercase();
         query.to_lowercase().split_whitespace().all(|word| text.contains(word))
     }
 }

@@ -69,6 +69,6 @@ fn volumes_come_from_partitions_and_apfs_containers_but_not_the_efi_partition() 
         ("APFSVolumes", Value::Array(vec![dict(&[("VolumeName", s("No")), ("VolumeUUID", s("dddd"))])])),
     ]);
     let list = dict(&[("AllDisksAndPartitions", Value::Array(vec![disk, container, other]))]);
-    let names: Vec<_> = volumes(&list, "disk4").into_iter().map(|v| (v.name, v.ids.join(""))).filter(|(_, id)| !id.is_empty()).collect();
+    let names: Vec<_> = volumes(&list, "disk4").into_iter().map(|(_, v)| (v.name, v.ids.join(""))).filter(|(_, id)| !id.is_empty()).collect();
     assert_eq!(names, [("Old".into(), "BBBB".into()), ("New".into(), "CCCC".into())]);
 }

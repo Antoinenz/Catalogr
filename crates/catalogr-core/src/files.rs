@@ -10,7 +10,7 @@ use crate::{
     parse_size, size_text,
 };
 
-const FORMAT: u32 = 2;
+const FORMAT: u32 = 3;
 
 /// The file is meant to be readable and easy to write by hand, so nearly everything can be left out.
 #[derive(Serialize, Deserialize)]
