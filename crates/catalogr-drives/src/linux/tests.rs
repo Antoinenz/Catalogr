@@ -13,7 +13,6 @@ const LSBLK: &str = r#"{"blockdevices": [
   {"name":"nvme0n1","type":"disk","tran":"nvme","size":500}
 ]}"#;
 
-#[cfg(unix)]
 #[test]
 fn sticks_and_cards_are_read_and_the_system_disk_is_not() {
     let root = tempdir().unwrap();

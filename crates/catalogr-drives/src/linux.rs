@@ -115,5 +115,6 @@ fn usb_parent(device: &Path) -> Option<PathBuf> {
     real.ancestors().find(|at| at.join("idVendor").is_file()).map(Path::to_path_buf)
 }
 
-#[cfg(test)]
+// Its made-up `/sys` needs a symbolic link, which Windows only lets some users make.
+#[cfg(all(test, unix))]
 mod tests;
