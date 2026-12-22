@@ -9,6 +9,7 @@ mod detect;
 mod files;
 mod model;
 mod pack;
+mod sync;
 
 use std::{
     collections::HashMap,
@@ -109,7 +110,8 @@ pub struct Library {
     _lock: fs::File,
 }
 
-fn hash(bytes: &[u8]) -> String {
+/// The name a picture or another file is kept under: its SHA-256.
+pub fn hash(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
@@ -126,6 +128,9 @@ impl Library {
         ensure!(!matches!(lock.try_lock(), Err(fs::TryLockError::WouldBlock)), "this library is already open in another window");
         let file = folder.join("library.sqlite");
         let mut db = Connection::open(&file).with_context(|| format!("can't open {}", file.display()))?;
+        // The sync token is in it, so other people on the computer have no business reading it.
+        #[cfg(unix)]
+        fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o600)).with_context(|| format!("can't protect {}", file.display()))?;
         db.busy_timeout(std::time::Duration::from_secs(5))?;
         let version: i32 = db.query_row("PRAGMA user_version", [], |r| r.get(0)).with_context(|| format!("{} isn't a library", file.display()))?;
         ensure!(version <= TABLES_VERSION, "this library was made by a newer version of Catalogr. Update Catalogr to open it");
@@ -207,11 +212,19 @@ impl Library {
     /// Takes in changes made on other devices, in any order. The latest one for each field wins.
     pub fn merge(&mut self, changes: &[Logged]) -> Result<()> {
         let tx = self.db.transaction()?;
+        let mut elsewhere = std::collections::HashSet::new();
         for change in changes {
             self.clock.saw(&change.time);
             record(&tx, change)?;
+            if change.device != self.device {
+                elsewhere.insert((change.change.table.as_str(), change.change.row.as_str(), change.change.field.as_str()));
+            }
         }
         tx.commit()?;
+        // Taking back an edit would also take back what another computer did to the same field since.
+        let touched = |edit: &Vec<Change>| edit.iter().any(|c| elsewhere.contains(&(c.table.as_str(), c.row.as_str(), c.field.as_str())));
+        self.undo.retain(|edit| !touched(edit));
+        self.redo.retain(|edit| !touched(edit));
         Ok(())
     }
 
