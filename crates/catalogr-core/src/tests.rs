@@ -173,6 +173,8 @@ fn an_export_can_be_imported_elsewhere() {
     library_c.merge(&library_b.changes_after(0, 1000).unwrap().0).unwrap();
     let merged = library_c.contents().unwrap();
     assert_eq!((merged.places.len(), merged.saved_names.len()), (1, 1));
+    let events = |drives: &[Drive]| drives.iter().map(|d| d.history.len()).sum::<usize>();
+    assert_eq!(events(&merged.drives), events(&library_b.contents().unwrap().drives));
     library_b.undo().unwrap();
     assert_eq!(library_b.contents().unwrap(), Contents::default());
 }
@@ -297,4 +299,123 @@ fn what_one_computer_cannot_read_is_not_taken_for_gone() {
     // An ID written another way by another system isn't a format either.
     let other = plug(&mut library, &a.id, &[("A2B4C6D8E0F21234", "FAT32", "bootfs")], "2026-01-04");
     assert!(other.history.is_empty());
+}
+
+fn file(path: &str, size: u64, modified: i64) -> Entry {
+    Entry { path: path.into(), folder: false, size, modified }
+}
+
+fn walked(files: &[Entry]) -> Walked {
+    let folder = Entry { path: "DCIM".into(), folder: true, size: 0, modified: 1_700_000_000 };
+    Walked { entries: [&[folder], files].concat(), unread: 0 }
+}
+
+#[test]
+fn a_list_of_files_comes_back_as_it_was() {
+    let odd = [file("DCIM/a\tb\nc 💾.jpg", 5, -1), file("DCIM", 0, 0), file(&"x/".repeat(2000), u64::MAX, i64::MAX)];
+    let mut sorted = odd.to_vec();
+    sorted.sort_by(|a, b| a.path.cmp(&b.path));
+    assert_eq!(decode(&encode(&odd).unwrap()).unwrap(), sorted);
+    // The same files make the same list, whatever order they were found in.
+    let turned: Vec<Entry> = odd.iter().rev().cloned().collect();
+    assert_eq!(encode(&odd).unwrap(), encode(&turned).unwrap());
+    assert!(decode(b"not a list").is_err());
+}
+
+#[test]
+fn two_lists_are_compared_by_their_files() {
+    let before = [file("a", 1, 1000), file("b", 2, 1000), file("c", 3, 1000), file("d", 4, 1000)];
+    // `a` as before, `b` a summer time later, `c` another size, `d` gone, `e` new.
+    let after = [file("a", 1, 1001), file("b", 2, 4600), file("c", 30, 1000), file("e", 5, 1000)];
+    assert_eq!(compare(&before, &after), Difference { added: 1, removed: 1, changed: 1 });
+    assert_eq!(compare(&before, &[file("a", 1, 1500)]), Difference { added: 0, removed: 3, changed: 1 });
+    assert_eq!((count(1, "file"), count(1_204_000, "file")), ("1 file".into(), "1,204,000 files".into()));
+}
+
+#[test]
+fn listing_a_drive_writes_down_what_changed() {
+    let (_folder, mut library) = library();
+    let mut card = drive("Camera");
+    card.idents = vec![Ident { kind: IdKind::Volume, value: "1111-1111".into(), first: "2026-12-01".into(), last: "2026-12-01".into() }];
+    let id = card.id.clone();
+    library.commit(add_drive(&card)).unwrap();
+    let ids = ["1111-1111".to_string()];
+    let list = |library: &mut Library, files: &[Entry], at: &str| library.add_list(&id, &ids, "EOS", walked(files), at).unwrap();
+    let notes = |library: &Library| {
+        let history = library.contents().unwrap().drives.remove(0).history;
+        history.into_iter().rev().map(|e| (e.kind, e.note)).collect::<Vec<_>>()
+    };
+
+    let two = [file("DCIM/1.jpg", 4_000_000, 100), file("DCIM/2.jpg", 6_000_000, 100)];
+    let first = list(&mut library, &two, "2026-12-01T10:00:00");
+    assert_eq!(first, Listed { files: 2, bytes: 10_000_000, difference: None, emptied: false });
+    // Looked at again and nothing is new, so there is one list and one line of history.
+    list(&mut library, &two, "2026-12-02T10:00:00");
+    let lists = library.contents().unwrap().lists;
+    assert_eq!((lists.len(), lists[0].taken.as_str(), lists[0].files, lists[0].folders), (1, "2026-12-02T10:00:00", 2, 1));
+    assert_eq!(library.entries(&lists[0]).unwrap().unwrap().len(), 3);
+
+    let one_more = [two[0].clone(), file("DCIM/3.jpg", 5, 100)];
+    list(&mut library, &one_more, "2026-12-03T10:00:00");
+    let emptied = list(&mut library, &[], "2026-12-04T10:00:00");
+    assert!(emptied.emptied);
+    let notes = notes(&library);
+    assert_eq!(notes.len(), 3, "{notes:?}");
+    assert_eq!(notes[0], (EventKind::Checked, "First list of its files: 2 files, 10 MB".into()));
+    assert!(notes[1].1.starts_with("1 file added, 1 removed since 2 Dec"), "{}", notes[1].1);
+    assert_eq!(notes[2], (EventKind::Emptied, "All 2 files are gone".into()));
+    // Nothing of this can be undone, and undo takes back adding the drive.
+    library.undo().unwrap();
+    assert!(library.contents().unwrap().drives.is_empty());
+}
+
+#[test]
+fn old_lists_are_let_go() {
+    let (_folder, mut library) = library();
+    let card = drive("Camera");
+    let id = card.id.clone();
+    library.commit(add_drive(&card)).unwrap();
+    let see = |library: &mut Library, volume: &str| {
+        let ident = Ident { kind: IdKind::Volume, value: volume.into(), first: "2026-12-01".into(), last: "2026-12-01".into() };
+        let forget: Vec<Change> = library.contents().unwrap().drives[0]
+            .idents
+            .iter()
+            .filter(|i| i.value != volume)
+            .map(|i| delete("ident", &format!("{id}/volume/{}", i.value)))
+            .collect();
+        library.record_quietly([add_ident(&id, &ident), forget].concat()).unwrap();
+    };
+    let list = |library: &mut Library, volume: &str, n: u64| {
+        let taken = format!("2026-12-{n:02}T10:00:00");
+        library.add_list(&id, &[volume.into()], "", walked(&[file("a", n, 0)]), &taken).unwrap();
+    };
+    see(&mut library, "1111-1111");
+    for n in 1..=7 {
+        list(&mut library, "1111-1111", n);
+    }
+    let taken = |library: &Library| library.contents().unwrap().lists.iter().map(|l| l.taken[8..10].to_string()).collect::<Vec<_>>().join(" ");
+    assert_eq!(taken(&library), "07 06 05 04 03");
+    assert_eq!(fs::read_dir(library.lists_folder()).unwrap().count(), 5);
+    // Formatted: of the old volume, the list from just before is kept.
+    see(&mut library, "2222-2222");
+    for n in 10..=11 {
+        list(&mut library, "2222-2222", n);
+    }
+    assert_eq!(taken(&library), "11 10 07");
+    assert_eq!(fs::read_dir(library.lists_folder()).unwrap().count(), 3);
+}
+
+#[test]
+fn what_a_newer_computer_sent_is_there_after_updating() {
+    let (folder, mut library) = library();
+    let card = drive("Camera");
+    library.commit(add_drive(&card)).unwrap();
+    let list = FileList { id: new_id(), drive: card.id.clone(), taken: "2026-12-01T10:00:00".into(), files: 3, hash: hash(b"x"), ..Default::default() };
+    library.commit([add_list_changes(&list), vec![Change::drive(&card.id, "listing", "off")]].concat()).unwrap();
+    // As version 2 left it, which only had these in its log.
+    library.db.execute_batch("DROP TABLE file_list; ALTER TABLE drive DROP COLUMN listing; PRAGMA user_version = 2").unwrap();
+    drop(library);
+    let contents = Library::open(folder.path()).unwrap().contents().unwrap();
+    assert_eq!(contents.lists, [list]);
+    assert!(contents.drives[0].no_list);
 }

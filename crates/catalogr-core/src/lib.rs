@@ -7,6 +7,7 @@ mod clock;
 mod dates;
 mod detect;
 mod files;
+mod lists;
 mod model;
 mod pack;
 mod sync;
@@ -27,11 +28,12 @@ use clock::Clock;
 pub use dates::{date_text, now_stamp, parse_date, stamp_text, today};
 pub use detect::{Connection as Link, Match, Plugged, Volume, find_drive, printed_size, size_fits};
 pub use files::{Imported, csv};
+pub use lists::{Difference, Entry, FileList, Listed, Walked, add_list_changes, compare, count, decode, encode};
 pub use model::*;
 pub use pack::{Model, Pack, PackImport};
 
 /// The version of the tables. Older files are brought up to date when they are opened.
-const TABLES_VERSION: i32 = 2;
+const TABLES_VERSION: i32 = 3;
 
 const TABLES_1: &str = "
     CREATE TABLE setting (name TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
@@ -54,13 +56,22 @@ const TABLES_2: &str = "
     CREATE TABLE ident (id TEXT PRIMARY KEY, drive TEXT, kind TEXT, value TEXT, first TEXT, last TEXT, deleted INTEGER);
 ";
 
+const TABLES_3: &str = "
+    CREATE TABLE file_list (
+        id TEXT PRIMARY KEY, drive TEXT, volume TEXT, name TEXT, taken TEXT, files INTEGER, folders INTEGER,
+        bytes INTEGER, unread INTEGER, hash TEXT, deleted INTEGER
+    );
+    ALTER TABLE drive ADD COLUMN listing TEXT;
+";
+
 /// The fields that have a column. Changes to others come from newer versions, and stay in the log.
 const COLUMNS: &[(&str, &[&str])] = &[
-    ("drive", &["name", "kind", "size", "description", "notes", "serial", "model", "place", "slot", "now_in", "picture", "state", "deleted"]),
+    ("drive", &["name", "kind", "size", "description", "notes", "serial", "model", "place", "slot", "now_in", "picture", "state", "listing", "deleted"]),
     ("event", &["drive", "kind", "date", "note", "deleted"]),
     ("place", &["name", "layout", "deleted"]),
     ("saved_name", &["name", "deleted"]),
     ("ident", &["drive", "kind", "value", "first", "last", "deleted"]),
+    ("file_list", &["drive", "volume", "name", "taken", "files", "folders", "bytes", "unread", "hash", "deleted"]),
 ];
 
 /// One field of one record with its new value.
@@ -98,6 +109,8 @@ pub struct Contents {
     pub drives: Vec<Drive>,
     pub places: Vec<Place>,
     pub saved_names: Vec<SavedName>,
+    /// The lists of files, newest first.
+    pub lists: Vec<FileList>,
 }
 
 pub struct Library {
@@ -145,6 +158,15 @@ impl Library {
             let tx = db.transaction()?;
             tx.execute_batch(TABLES_2)?;
             tx.pragma_update(None, "user_version", 2)?;
+            tx.commit()?;
+        }
+        if version < 3 {
+            let tx = db.transaction()?;
+            tx.execute_batch(TABLES_3)?;
+            // A newer version on another computer may have sent these before there was a place for them.
+            replay(&tx, "file_list", &["drive", "volume", "name", "taken", "files", "folders", "bytes", "unread", "hash", "deleted"])?;
+            replay(&tx, "drive", &["listing"])?;
+            tx.pragma_update(None, "user_version", 3)?;
             tx.commit()?;
         }
         let device = db.query_row("SELECT value FROM setting WHERE name = 'device'", [], |r| r.get(0))?;
@@ -265,7 +287,7 @@ impl Library {
             idents.entry(text(r.get(0)?)).or_default().push(ident);
         }
         let mut query = self.db.prepare_cached(
-            "SELECT id, name, kind, size, description, notes, serial, model, place, slot, now_in, picture, state FROM drive
+            "SELECT id, name, kind, size, description, notes, serial, model, place, slot, now_in, picture, state, listing FROM drive
              WHERE deleted = 0 ORDER BY name COLLATE NOCASE, size, id",
         )?;
         let drives = query
@@ -287,6 +309,7 @@ impl Library {
                     now_in: text(r.get(10)?),
                     picture: r.get(11)?,
                     state: State::from_word(&text(r.get(12)?)).unwrap_or_default(),
+                    no_list: text(r.get(13)?) == "off",
                 })
             })?
             .collect::<Result<_, _>>()?;
@@ -294,7 +317,28 @@ impl Library {
         let places = query.query_map([], |r| Ok(Place { id: r.get(0)?, name: text(r.get(1)?), layout: r.get(2)? }))?.collect::<Result<_, _>>()?;
         let mut query = self.db.prepare_cached("SELECT id, name FROM saved_name WHERE deleted = 0 ORDER BY name COLLATE NOCASE, id")?;
         let saved_names = query.query_map([], |r| Ok(SavedName { id: r.get(0)?, name: text(r.get(1)?) }))?.collect::<Result<_, _>>()?;
-        Ok(Contents { drives, places, saved_names })
+        let mut query = self.db.prepare_cached(
+            "SELECT id, drive, volume, name, taken, files, folders, bytes, unread, hash FROM file_list
+             WHERE deleted = 0 AND hash IS NOT NULL ORDER BY taken DESC, id",
+        )?;
+        let number = |value: Option<i64>| value.and_then(|number| number.try_into().ok()).unwrap_or(0);
+        let lists = query
+            .query_map([], |r| {
+                Ok(FileList {
+                    id: r.get(0)?,
+                    drive: text(r.get(1)?),
+                    volume: text(r.get(2)?),
+                    name: text(r.get(3)?),
+                    taken: text(r.get(4)?),
+                    files: number(r.get(5)?),
+                    folders: number(r.get(6)?),
+                    bytes: number(r.get(7)?),
+                    unread: number(r.get(8)?),
+                    hash: text(r.get(9)?),
+                })
+            })?
+            .collect::<Result<_, _>>()?;
+        Ok(Contents { drives, places, saved_names, lists })
     }
 
     /// Stores a picture and returns its hash, which is what a drive refers to.
@@ -331,6 +375,7 @@ pub fn add_drive(drive: &Drive) -> Vec<Change> {
         Change::drive(id, "now_in", drive.now_in.trim()),
         Change::drive(id, "picture", drive.picture.clone()),
         Change::drive(id, "state", drive.state.word()),
+        Change::drive(id, "listing", drive.no_list.then_some("off")),
         Change::drive(id, "deleted", false),
     ];
     // Oldest first, so events of the same day keep their order.
@@ -453,10 +498,30 @@ fn record(tx: &Transaction, logged: &Logged) -> Result<()> {
         time,
         device
     ])?;
+    if is_latest {
+        apply(tx, change)?;
+    }
+    Ok(())
+}
+
+/// Puts the latest value of each of these fields in the table, from the log.
+fn replay(tx: &Transaction, table: &str, fields: &[&str]) -> Result<()> {
+    let mut query = tx.prepare("SELECT row, value FROM change WHERE tbl = ?1 AND field = ?2 ORDER BY time, device")?;
+    for field in fields {
+        let rows: Vec<(String, String)> = query.query_map([table, field], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
+        for (row, value) in rows {
+            apply(tx, &Change::new(table, &row, field, serde_json::from_str::<Value>(&value)?))?;
+        }
+    }
+    Ok(())
+}
+
+/// Writes a value in its column, if it has one.
+fn apply(tx: &Transaction, change: &Change) -> Result<()> {
     // Only names from COLUMNS end up in the SQL below.
     let column =
         COLUMNS.iter().find(|(table, _)| *table == change.table).and_then(|(table, fields)| Some((table, fields.iter().find(|f| **f == change.field)?)));
-    if is_latest && let Some((table, field)) = column {
+    if let Some((table, field)) = column {
         let value = match &change.value {
             Value::Null => Sql::Null,
             Value::Bool(yes) => Sql::Integer(*yes as i64),

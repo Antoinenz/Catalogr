@@ -197,6 +197,8 @@ pub struct Drive {
     /// The hash of its picture.
     pub picture: Option<String>,
     pub state: State,
+    /// Its files aren't listed when it is plugged in.
+    pub no_list: bool,
     /// Newest first.
     pub history: Vec<Event>,
     /// What has been read from it while it was plugged in.

@@ -6,11 +6,11 @@ use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    CASE_LAYOUT, Contents, Drive, Event, EventKind, Ident, Kind, Library, Place, SavedName, Slot, State, add_drive, add_place, add_saved_name, hash, new_id,
-    parse_size, size_text,
+    CASE_LAYOUT, Contents, Drive, Event, EventKind, FileList, Ident, Kind, Library, Place, SavedName, Slot, State, add_drive, add_list_changes, add_place,
+    add_saved_name, hash, new_id, parse_size, size_text,
 };
 
-const FORMAT: u32 = 3;
+const FORMAT: u32 = 4;
 
 /// The file is meant to be readable and easy to write by hand, so nearly everything can be left out.
 #[derive(Serialize, Deserialize)]
@@ -67,6 +67,26 @@ struct DriveEntry {
     /// What has been read from the drive while it was plugged in.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     seen: Vec<Ident>,
+    /// Its files aren't listed when it is plugged in.
+    #[serde(skip_serializing_if = "is_false")]
+    no_list: bool,
+    /// What was on it, newest first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    lists: Vec<ListEntry>,
+}
+
+#[derive(Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields, default)]
+struct ListEntry {
+    volume: String,
+    name: String,
+    taken: String,
+    files: u64,
+    folders: u64,
+    bytes: u64,
+    unread: u64,
+    /// A file next to the JSON file.
+    file: String,
 }
 
 /// `"64 GB"` or a number of bytes.
@@ -132,6 +152,8 @@ impl Library {
                 state: drive.state,
                 history: drive.history.iter().map(|e| EventEntry { date: e.date.clone(), kind: e.kind, note: e.note.clone() }).collect(),
                 seen: drive.idents.clone(),
+                no_list: drive.no_list,
+                lists: self.export_lists(folder, contents.lists.iter().filter(|l| l.drive == drive.id))?,
             });
         }
         let file = File {
@@ -142,6 +164,31 @@ impl Library {
         };
         let path = folder.join("library.json");
         fs::write(&path, serde_json::to_string_pretty(&file)? + "\n").with_context(|| format!("can't write {}", path.display()))
+    }
+
+    fn export_lists<'a>(&self, folder: &Path, lists: impl Iterator<Item = &'a FileList>) -> Result<Vec<ListEntry>> {
+        let mut entries = vec![];
+        for list in lists {
+            let from = self.lists_folder().join(&list.hash);
+            // One that hasn't arrived from the server can't go along.
+            if !from.exists() {
+                continue;
+            }
+            let file = format!("lists/{}", list.hash);
+            fs::create_dir_all(folder.join("lists")).with_context(|| format!("can't create {}", folder.display()))?;
+            fs::copy(&from, folder.join(&file)).with_context(|| format!("can't copy {}", from.display()))?;
+            entries.push(ListEntry {
+                volume: list.volume.clone(),
+                name: list.name.clone(),
+                taken: list.taken.clone(),
+                files: list.files,
+                folders: list.folders,
+                bytes: list.bytes,
+                unread: list.unread,
+                file,
+            });
+        }
+        Ok(entries)
     }
 
     /// Adds everything from an exported file. It is one edit, so one undo takes it all back.
@@ -175,7 +222,7 @@ impl Library {
             place_id(&place.name, place.card_case);
         }
 
-        let mut drives = vec![];
+        let (mut drives, mut list_changes) = (vec![], vec![]);
         for entry in file.drives {
             let name = entry.name.trim();
             ensure!(!name.is_empty(), "a drive in the file has no name");
@@ -196,9 +243,35 @@ impl Library {
                     Some(self.add_picture(&bytes)?)
                 }
             };
-            let event = |e: EventEntry| Event { id: new_id(), kind: e.kind, date: e.date, note: e.note };
+            let id = entry.id.unwrap_or_else(new_id);
+            let count = entry.history.len();
+            // The IDs of what comes with a drive are made from what it says, so that importing on two
+            // computers that sync later doesn't write the history twice.
+            let event = |(n, e): (usize, EventEntry)| {
+                let from_end = count - n;
+                let key = format!("event:{id}:{from_end}:{}:{}:{}", e.date, e.kind.word(), e.note);
+                Event { id: hash(key.as_bytes()), kind: e.kind, date: e.date, note: e.note }
+            };
+            for list in entry.lists {
+                let bytes = fs::read(folder.join(&list.file)).with_context(|| format!("{name}: can't read the list {}", list.file))?;
+                crate::decode(&bytes).with_context(|| format!("{name}: {}", list.file))?;
+                let kept = self.keep_list(&bytes)?;
+                list_changes.extend(add_list_changes(&FileList {
+                    id: hash(format!("list:{id}:{}:{}", list.volume, list.taken).as_bytes()),
+                    drive: id.clone(),
+                    volume: list.volume,
+                    name: list.name,
+                    taken: list.taken,
+                    files: list.files,
+                    folders: list.folders,
+                    bytes: list.bytes,
+                    unread: list.unread,
+                    hash: kept,
+                }));
+            }
             drives.push(Drive {
-                id: entry.id.unwrap_or_else(new_id),
+                history: entry.history.into_iter().enumerate().map(event).collect(),
+                id,
                 name: name.into(),
                 kind: entry.kind,
                 size,
@@ -211,12 +284,13 @@ impl Library {
                 now_in: entry.now_in,
                 picture,
                 state: entry.state,
-                history: entry.history.into_iter().map(event).collect(),
+                no_list: entry.no_list,
                 idents: entry.seen,
             });
         }
         imported.drives = drives.len();
         changes.extend(drives.iter().flat_map(add_drive));
+        changes.extend(list_changes);
         for name in file.saved_names {
             if !here.saved_names.iter().any(|saved| saved.name == name) {
                 changes.extend(add_saved_name(&SavedName { id: hash(format!("saved name:{name}").as_bytes()), name }));
