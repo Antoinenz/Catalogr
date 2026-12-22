@@ -1,6 +1,6 @@
 # Plan
 
-Written 21 December 2026. The GPUI test (M0), the library itself (M1, version 0.1.0), and recognising plugged-in drives with pictures by model (M2, version 0.2.0) are done. Sync (M3) is next. On 22 December the order changed: recognising drives moved ahead of sync.
+Written 21 December 2026. The GPUI test (M0), the library itself (M1, version 0.1.0), recognising plugged-in drives with pictures by model (M2, version 0.2.0), sync (M3, version 0.3.0) and file lists (M4, version 0.4.0) are done. On 22 December the order changed: recognising drives moved ahead of sync.
 
 Catalogr is a library of the drives one person owns: hard drives, SSDs, USB sticks, SD and microSD cards. Each drive has a name, a picture, a description, its IDs, the place it is kept, a list of the files that were on it, and a history. The library is stored on every computer it is used from and synced through a small server.
 
@@ -122,11 +122,11 @@ Each one ends with something usable. How versions are numbered and released is i
 
 ### M4: file lists, version 0.4.0
 
-- File lists, search across all drives, comparing two checks, noticing emptied drives.
-- Finding a picture online, and cutting a drive out of a photo inside the app.
+- File lists, search across all drives, comparing each list with the one before, noticing emptied drives. Done.
 
 ### Later, if wanted
 
+- Finding a picture online, and cutting a drive out of a photo inside the app.
 - A background service that notices drives while the app is closed.
 - Printed labels with a QR code.
 - A phone view, probably a page on the server.

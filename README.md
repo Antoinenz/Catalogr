@@ -17,13 +17,12 @@
 - Keeps every drive with its name, picture, size, serial number and the place you keep it
 - Notices a drive or card when it is plugged in, fills in what it reports, and knows it the next time
 - Shows the picture of the model, from a [picture pack](docs/development/picture-packs.md) you add
+- Lists the files on a drive when it is plugged in, so you can browse and search them when it is put away
 - Draws your card case the way it is, both layers of it. Drag a card to move it
 - Remembers what happened to each drive: checked, formatted, emptied, erased, and your own notes
 - Keeps the library the same on all your computers, through [a small server of your own](docs/development/server.md)
 - Undoes any edit, and exports everything as JSON or a spreadsheet
 - Works offline on macOS, Windows and Linux, and updates itself
-
-Coming next: [lists of the files on each drive](docs/plan/plan.md).
 
 ## Install
 

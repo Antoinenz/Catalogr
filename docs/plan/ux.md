@@ -50,7 +50,7 @@ Shown when a drive looks like a known one that was formatted. The two sides are 
 
 ### Files
 
-Search across the lists of all drives. Results are grouped by drive, with its picture, where it is kept, and the date of the list. Choosing a file shows its folder. If the drive is plugged in, "Show in Finder" or "Show in Explorer" opens it.
+Without a search it lists the drives that have been listed, and each one can be browsed, including its older lists. The search box looks through the names in the current list of every drive, and each result says which drive and folder it is in. Choosing one shows its folder. If the drive is plugged in, "Show in Finder" or "Show in its folder" opens it.
 
 ### History
 
@@ -69,8 +69,8 @@ Sync, Checking, Pictures, Updates. A normal window of rows with one line of expl
 | A place with nothing in it | "Nothing is kept here yet", with a button to choose drives |
 | No search results | "No drives match 'gopro'. 3 files do.", with a link to them |
 | Drive never checked | "Not checked yet. Plug it in to record its ID and list its files." |
-| Checking | A thin bar under the drive in the sidebar, with files counted so far and a stop button |
-| Unplugged during a check | "Unplugged before the check finished. The last complete list is from 14 December." |
+| Listing | The files counted so far, under the drive in the sidebar and in its details, with a stop button there |
+| Unplugged while listing | The half-made list is thrown away and the last complete one stays |
 | No permission | What the system blocked, and a button to the right settings page |
 | Drive that doesn't mount | "Doesn't mount" in the warning colour in the table and details |
 | Server can't be reached | One line at the bottom of the sidebar with the date of the last sync |
@@ -85,7 +85,7 @@ Deleting a drive asks nothing. It disappears with "Deleted Mabel. Undo" at the b
 |---|---|
 | Cmd/Ctrl F | Search |
 | Cmd/Ctrl N | Add a drive |
-| Cmd/Ctrl 1, 2, 3 | Drives, Files, History |
+| Cmd/Ctrl 1, 2, 3 | Drives, Card case, Files |
 | Arrows | Move between rows, or between slots by position |
 | Space, held | The other layer of the case |
 | Return | Edit the name |

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0
+
+Find a file without finding the drive.
+
+- A drive in the library is listed when it is plugged in: the names, sizes and dates of its files, never what is in them. It can be turned off for one drive (More) or for all (Library).
+- Files, a new screen, browses the lists and searches all drives at once. Show in Finder opens a file while its drive is plugged in.
+- The history says how many files were added, removed or changed since last time, and when a card has been emptied.
+- Lists are synced and exported with the rest of the library.
+- A library opened by this version can't be opened by an older one.
+
 ## 0.3.0
 
 Your library on all your computers, through a server of your own.

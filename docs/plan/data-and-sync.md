@@ -11,7 +11,7 @@ The same tables exist on every device and on the server. Ids are random UUIDs ma
 | `event` | Drive, type (added, checked, formatted, emptied, erased, moved, failed, note), when, the earliest it could have been, which device, details |
 | `place` | Name, and a layout if it is a case: a template and its slots |
 | `picture` | Hash, size, where it came from |
-| `file_list` | Drive, volume ID, when, number of files and folders, total size, hash of the stored list |
+| `file_list` | Drive, volume ID and name, when, number of files and folders, total size, folders that couldn't be read, hash of the stored list |
 | `change` | The log used for sync: table, row, field, value, time, device |
 | `saved_name` | A name waiting for a drive |
 | `device` | Name, last sync |
@@ -77,7 +77,7 @@ The folder is added to the nightly backup, with a copy of the database made by S
 
 ## File lists
 
-A check records the IDs and free space, then walks the drive and stores path, size and modified date for each file and folder. It reads names only, never file contents.
+Listing walks the volume and stores the path, size and modified date of each file and folder. It reads names only, never file contents. The list is compressed and kept under its hash in the `lists` folder, and synced like a picture.
 
 Measured on a 500 GB hard drive with 46,630 entries, 202.5 GB used:
 
@@ -88,14 +88,14 @@ Measured on a 500 GB hard drive with 46,630 entries, 202.5 GB used:
 | The same list as a searchable table | 1.7 MB |
 | Searching a million names with a plain scan | 66 ms |
 
-A plain scan is fast enough, so there is no full-text index in the first version.
+A plain scan is fast enough, so there is no search index. Lists are unpacked in the background when the files screen needs them.
 
-- The newest list of each drive is unpacked into a local table for searching. Older ones stay compressed.
-- The last five lists are kept, plus the last one before each format.
-- Comparing two lists gives added, removed and changed files, which go into the history as counts. The files themselves can be opened from there.
-- System folders such as `.Spotlight-V100`, `System Volume Information` and the trash are skipped. Links aren't followed. Folders that can't be read are counted and named.
-- A drive the app is sure about is checked when it is plugged in, while the app is open. This can be turned off for one drive or for all.
-- A check stops at once when the system asks to eject the drive, and the half-made list is thrown away.
+- A list that is the same as the one before only moves its date on. One that differs is kept next to it, and the history gets the counts of files added, removed and changed. A change of an exact number of quarter hours in a file's date isn't counted, since some filesystems keep local time.
+- A volume that had files and now has none is written down as emptied.
+- The last five lists of a volume are kept. Of a volume that has since been formatted, the last one.
+- System folders such as `.Spotlight-V100`, `System Volume Information` and the trash are skipped, and so are the Mac's `._` files. Links aren't followed. Folders that can't be read are counted.
+- A drive the app is sure about is listed when it is plugged in, while the app is open. This can be turned off for one drive or for all.
+- Stop ends a listing, and so does pulling the drive out. The half-made list is thrown away.
 
 ## Import and export
 
