@@ -19,10 +19,11 @@
 - Shows the picture of the model, from a [picture pack](docs/development/picture-packs.md) you add
 - Draws your card case the way it is, both layers of it. Drag a card to move it
 - Remembers what happened to each drive: checked, formatted, emptied, erased, and your own notes
+- Keeps the library the same on all your computers, through [a small server of your own](docs/development/server.md)
 - Undoes any edit, and exports everything as JSON or a spreadsheet
 - Works offline on macOS, Windows and Linux, and updates itself
 
-Coming next: [sync between computers](docs/plan/plan.md) through your own small server, and lists of the files on each drive.
+Coming next: [lists of the files on each drive](docs/plan/plan.md).
 
 ## Install
 

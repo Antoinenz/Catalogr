@@ -43,16 +43,18 @@ Undo writes the old value as a new change, so it syncs like any other edit.
 
 ## Sync
 
-The app sends its new changes and gets everyone else's: when the window opens, two seconds after an edit, and every five minutes while it is open.
+The app sends its new changes and gets everyone else's: when the window opens, two seconds after an edit, and every five minutes while it is open. [Setting up the server](../development/server.md) is described separately.
 
 | Request | Does |
 |---|---|
 | `POST /pair` | Swaps a one-time code for a device token. The code lasts ten minutes |
 | `POST /sync` | Sends changes and the last position seen, returns newer changes and the new position |
-| `PUT /blob/{hash}`, `GET /blob/{hash}` | Pictures and file lists, only when missing on one side |
+| `POST /missing`, `PUT /blob/{hash}`, `GET /blob/{hash}` | Pictures and file lists, only when missing on one side |
+| `GET /devices`, `DELETE /devices/{id}`, `POST /codes` | The paired computers, removing one, and making a code for the next |
 
 - The server checks that a blob matches its hash and limits the size of blobs and changes.
-- Tokens are stored in the system keychain on the device and hashed on the server. A device can be removed from the settings of any other.
+- A token is kept in the library database on the computer, a file only its owner can read, and only a hash of it is kept on the server. Anyone who can read that file can read the library anyway, and the system keychains would add a lot for little. A computer can be removed from the sync settings of any other.
+- A computer remembers the last change it saw on the server. If the server no longer has it, because it was restored or set up again, the computer starts over from the beginning in both directions.
 - A newer app may add fields. Older apps and the server keep the ones they don't know and pass them on, so everything can be updated one at a time.
 - With no server set up, nothing is sent anywhere and nothing in the app is missing except sync.
 
@@ -60,7 +62,7 @@ The sidebar shows sync only when something is wrong: "Not synced since Tuesday. 
 
 ### Where it runs
 
-In the `general` container on the home server, next to the other small services, on the tailnet only. One binary, one SQLite file and one folder of blobs, expected to use well under 100 MB of memory.
+On a home server, next to other small services, reachable over a private network only. One binary, one SQLite file and one folder of blobs, expected to use well under 100 MB of memory.
 
 The folder is added to the nightly backup, with a copy of the database made by SQLite's own backup command first, so the copy is never half-written. Since every device holds the full library, losing the server means pairing the devices with a new one.
 
