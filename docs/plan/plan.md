@@ -140,7 +140,7 @@ Each one ends with something usable. How versions are numbered and released is i
 | The app asks when a match isn't certain | A wrong automatic match would put one card's history on another |
 | Each device holds the whole library | It has to work with no network, and every device is then a backup |
 | The latest edit wins, field by field | One person uses it. Full merge libraries solve a harder problem than this one |
-| Pictures from makers and shops stay in the private library | They are copyrighted, so they can't ship in the repo or the installers |
+| Pictures from makers are downloaded, not shipped | They are their makers', so they stay out of the repo and the installers, and can be taken down in one place |
 | The app never erases or formats | The system tools already do it, and a mistake here would destroy data |
 | Settings for file lists, not for looks | The theme follows the system. There are no colour or density options |
 

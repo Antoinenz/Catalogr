@@ -16,7 +16,7 @@
 
 - Keeps every drive with its name, picture, size, serial number and the place you keep it
 - Notices a drive or card when it is plugged in, fills in what it reports, and knows it the next time
-- Shows the picture of the model, from a [picture pack](docs/development/picture-packs.md) you add
+- Shows the picture of the model, from a set it downloads or a [picture pack](docs/development/picture-packs.md) you add
 - Lists the files on a drive when it is plugged in, so you can browse and search them when it is put away
 - Draws your card case the way it is, both layers of it. Drag a card to move it
 - Remembers what happened to each drive: checked, formatted, emptied, erased, and your own notes

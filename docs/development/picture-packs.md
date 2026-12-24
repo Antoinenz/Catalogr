@@ -1,12 +1,20 @@
 # Picture packs
 
-Catalogr ships with no product pictures, because they belong to their makers. A picture pack is a folder of them that you have put together for yourself. Add one with Library, then Add a picture pack, or from a terminal with the app closed:
+Product pictures belong to their makers, so none are in this repository or in the installers. The released app downloads a set the first time it opens, and checks now and then for a newer one. If you make some of these products and want yours left out, open an issue.
+
+You can use your own instead. A picture pack is a folder of pictures that you have put together. Add one with Library, then Add a picture pack, or from a terminal with the app closed:
 
 ```
 catalogr --pictures ~/my-pictures
 ```
 
-The pictures are copied into your library, cut to the product and no larger than 640 pixels. A drive gets its own copy of the one it uses. Adding a pack again replaces the last one.
+The pictures are copied into your library, cut to the product and no larger than 640 pixels. A drive gets its own copy of the one it uses. Adding a pack again replaces the last one. A pack you add is never replaced by a downloaded one.
+
+## Serving a set
+
+The set the app downloads is a library's `models` folder on a web server: `models.json` and the pictures it names, as plain files. To publish one, add your pack to a library and copy that folder to the server.
+
+A build asks the address in `CATALOGR_PICTURES_URL`, set when it is compiled or when it starts. Without one it asks nowhere, which is the case for a build of your own. Releases take it from the repository variable of the same name.
 
 ## What goes in the folder
 
