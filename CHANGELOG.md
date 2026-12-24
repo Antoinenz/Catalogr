@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0
+
+- Pictures of drives are there without doing anything: they download the first time the app opens. A picture pack you add yourself is used instead.
+- `catalogr-server pictures` offers a set of pictures for the app to download, to host your own.
+
 ## 0.4.1
 
 - A picture pack can now match plugged-in Samsung, Lexar, Kingston and other makers' drives, not only SanDisk and WD ones.
