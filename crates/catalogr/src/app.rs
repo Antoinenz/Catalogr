@@ -1,5 +1,8 @@
 //! The window: sidebar, toolbar, and what is selected.
-use std::time::Duration;
+use std::{
+    collections::HashMap,
+    time::{Duration, Instant},
+};
 
 use catalogr_core::{Contents, Drive, Kind, Library, Pack, Place, Plugged, Slot};
 use gpui_kit::base::VirtualListScrollHandle;
@@ -92,6 +95,8 @@ pub struct Catalogr {
     pub listing: Listing,
     /// The models the added picture pack knows.
     pub pack: Pack,
+    /// When each picture of a downloaded pack was last asked for.
+    pub pictures_asked: HashMap<String, Instant>,
     /// The drives that are plugged in.
     pub plugged: Vec<Plugged>,
     /// Choosing a model for a drive.
@@ -127,6 +132,7 @@ impl Catalogr {
             files: Files::default(),
             listing: Listing::default(),
             pack,
+            pictures_asked: Default::default(),
             plugged: vec![],
             picking: None,
             screen: case.map_or(Screen::Drives, |case| Screen::Place(case.id.clone())),

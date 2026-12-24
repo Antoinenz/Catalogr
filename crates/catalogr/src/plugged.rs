@@ -163,11 +163,14 @@ impl Catalogr {
         let (title, bare) = (drive.title(), drive.picture.is_none());
         let Some(model) = self.pack.sure(plugged).cloned() else { return };
         let mut changes = vec![Change::drive(id, "model", model.number.clone())];
-        if bare && let Ok(hash) = self.library.use_model_picture(&model) {
-            changes.push(Change::drive(id, "picture", hash));
-        }
+        let picture = bare.then(|| self.library.use_model_picture(&model).ok()).flatten();
+        let lacking = bare && picture.is_none();
+        changes.extend(picture.map(|hash| Change::drive(id, "picture", hash)));
         if self.commit(changes, cx) {
             self.tell(format!("{title} looks like a {}.", model.name), true, cx);
+            if lacking {
+                self.picture_later(id, &model, cx);
+            }
         }
     }
 

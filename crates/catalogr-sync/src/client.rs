@@ -164,40 +164,42 @@ impl Server {
     }
 }
 
-/// Fetches the picture pack a web server offers, if the library should have it. The server is a
-/// plain folder of files: `models.json` and the pictures it names, which is what a library's
-/// `models` folder holds. `library` is the library's folder. Says whether a pack came.
+/// Fetches the list of models a web server offers pictures of, if the library should have it. The
+/// server is a plain folder of files: `models.json` and the pictures it names, which is what a
+/// library's `models` folder holds. `library` is the library's folder. Says whether a list came.
+/// The pictures are left for [`download_pictures`].
 pub fn download_pack(url: &str, library: &Path) -> Result<bool> {
     let url = address(url)?;
-    // One connection for the lot, since a pack is hundreds of pictures.
-    let agent = agent();
-    let get = |name: &str| checked(agent.get(format!("{url}/{name}")).call());
-    let mut there: Pack = read(get("models.json")?)?;
+    let mut there: Pack = read(checked(agent().get(format!("{url}/models.json")).call())?)?;
     // Far more than the makers sell.
     ensure!(there.models.len() <= 20_000, "that isn't a picture pack");
     there.downloaded = true;
     if !there.replaces(&Pack::open(library)) {
         return Ok(false);
     }
+    there.save(library)?;
+    Ok(true)
+}
+
+/// Fetches those of a web server's pictures that the library doesn't have yet.
+pub fn download_pictures(url: &str, library: &Path, hashes: &[String]) -> Result<()> {
+    let url = address(url)?;
+    // One connection for them all.
+    let agent = agent();
     std::fs::create_dir_all(library.join("models")).context("can't make the folder for the pictures")?;
-    for hash in there.pictures() {
-        let path = Pack::picture_path(library, &hash).context("the picture pack is damaged")?;
-        // Those already here stay, so a download that stopped carries on.
+    for hash in hashes {
+        let path = Pack::picture_path(library, hash).context("the list of models is damaged")?;
         if path.exists() {
             continue;
         }
+        let body = checked(agent.get(format!("{url}/{hash}")).call())?;
         let mut bytes = vec![];
-        get(&hash)?.into_reader().take(LARGEST_FILE).read_to_end(&mut bytes).context("a picture stopped half way")?;
-        ensure!(catalogr_core::hash(&bytes) == hash, "a picture is damaged");
+        body.into_reader().take(LARGEST_FILE).read_to_end(&mut bytes).context("a picture stopped half way")?;
+        ensure!(catalogr_core::hash(&bytes) == *hash, "a picture is damaged");
         let unfinished = path.with_extension("part");
         std::fs::write(&unfinished, &bytes).and_then(|()| std::fs::rename(&unfinished, &path)).context("can't save a picture")?;
     }
-    // A pack may have been added here while this one was coming.
-    if !there.replaces(&Pack::open(library)) {
-        return Ok(false);
-    }
-    there.save(library)?;
-    Ok(true)
+    Ok(())
 }
 
 /// Stops syncing, without a word to the server.

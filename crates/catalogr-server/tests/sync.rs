@@ -3,7 +3,7 @@ use std::{net::SocketAddr, path::Path};
 
 use catalogr_core::{Change, Drive, Entry, Kind, Library, Pack, Walked, add_drive, new_id};
 use catalogr_server::{Accounts, Server, library_folder, pictures_router, router};
-use catalogr_sync::{Server as Remote, download_pack, sync_all};
+use catalogr_sync::{Server as Remote, download_pack, download_pictures, sync_all};
 use tempfile::{TempDir, tempdir};
 
 struct Running {
@@ -196,12 +196,18 @@ fn pictures_come_from_a_web_server() {
 
     let here = tempdir().unwrap();
     assert!(download_pack(&url, here.path()).unwrap());
-    assert_eq!(models(here.path()), [("FIRST-01".into(), b"one".to_vec())]);
     assert!(!download_pack(&url, here.path()).unwrap(), "nothing newer");
+    // Only the list comes, until a picture is wanted.
+    let wanted = Pack::open(here.path()).pictures();
+    assert!(!Pack::picture_path(here.path(), &wanted[0]).unwrap().exists());
+    download_pictures(&url, here.path(), &wanted).unwrap();
+    download_pictures(&url, here.path(), &wanted).unwrap();
+    assert_eq!(models(here.path()), [("FIRST-01".into(), b"one".to_vec())]);
 
     std::thread::sleep(std::time::Duration::from_millis(2));
     add_pack(published.path(), "SECOND-01", b"two");
     assert!(download_pack(&url, here.path()).unwrap());
+    download_pictures(&url, here.path(), &Pack::open(here.path()).pictures()).unwrap();
     assert_eq!(models(here.path()), [("SECOND-01".into(), b"two".to_vec())]);
 
     // A pack somebody added themselves stays.

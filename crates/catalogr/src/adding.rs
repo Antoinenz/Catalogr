@@ -156,6 +156,7 @@ impl Catalogr {
             plugged.map_or(vec![], |p| p.idents().into_iter().map(|(kind, value)| Ident { kind, value, first: day.clone(), last: day.clone() }).collect());
         let model = self.chosen_model(cx);
         let picture = model.as_ref().and_then(|model| self.library.use_model_picture(model).ok());
+        let lacking = model.clone().filter(|_| picture.is_none());
         let Some(adding) = &self.adding else { return };
         let drive = Drive {
             id: new_id(),
@@ -178,6 +179,9 @@ impl Catalogr {
         if self.commit(changes, cx) {
             self.adding = None;
             self.reveal(&drive.id, window, cx);
+            if let Some(model) = &lacking {
+                self.picture_later(&drive.id, model, cx);
+            }
             if !drive.idents.is_empty() {
                 self.list_if_wanted(&drive.id, cx);
             }
@@ -307,6 +311,7 @@ impl Catalogr {
         let typed = model_input.read(cx).value().trim().to_string();
         let settled = chosen.clone().filter(|_| !self.adding.as_ref().is_some_and(|a| a.browsing));
         let product = chosen.as_ref().map(|m| format!("{} {}", m.name, m.size.map(size_text).unwrap_or_default()));
+        self.want_pictures(settled.iter().map(|model| model.picture.clone()).collect(), cx);
         let large = settled.as_ref().and_then(|model| picture(&model.picture, texture_height(110., window), cx));
         let large = large.map(|(image, ratio)| {
             let width = (110. * ratio).min(200.);

@@ -1,5 +1,8 @@
 //! Models: getting and adding picture packs, and choosing which model a drive is from its pictures.
-use std::{path::PathBuf, time::Duration};
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 use catalogr_core::{Change, Kind, Library, Model, Pack, size_text};
 use gpui_kit::base::Button;
@@ -21,8 +24,10 @@ pub struct Picking {
     _events: Subscription,
 }
 
-/// How often to ask whether there are newer pictures.
+/// How often to ask whether there is a newer list of models.
 const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
+/// How long before a picture that didn't come is asked for again.
+const AGAIN: Duration = Duration::from_secs(60);
 
 /// The web server pictures come from. Releases are built with one. Other builds ask nowhere,
 /// unless the variable says where when they start.
@@ -58,7 +63,7 @@ fn short_name(name: &str) -> String {
 }
 
 impl Catalogr {
-    /// Gets the pictures, and newer ones as they come, for as long as the window is open.
+    /// Gets the list of models, and newer ones as they come, for as long as the window is open.
     pub fn start_getting_pictures(&mut self, cx: &mut Context<Self>) {
         let Some(url) = source() else { return };
         cx.spawn(async move |this, cx| {
@@ -74,9 +79,6 @@ impl Catalogr {
         if !self.pack.is_empty() && !self.pack.downloaded {
             return;
         }
-        if self.pack.is_empty() {
-            self.tell("Downloading pictures of drives.", false, cx);
-        }
         let library = self.library.folder().to_path_buf();
         let got = cx.background_spawn({
             let library = library.clone();
@@ -87,13 +89,76 @@ impl Catalogr {
             _ = this.update(cx, |this, cx| match got {
                 Ok(true) => {
                     this.pack = Pack::open(&library);
-                    cx.global_mut::<Pictures>().look_again();
-                    this.tell(format!("Got pictures for {} models.", this.pack.models.len()), false, cx);
+                    cx.notify();
                 }
                 Ok(false) => {}
                 // It tries again later. There is only something to say if there are none at all.
                 Err(error) if this.pack.is_empty() => this.tell(format!("No pictures yet: {error:#}."), false, cx),
                 Err(error) => eprintln!("Catalogr: no newer pictures: {error:#}"),
+            });
+        })
+        .detach();
+    }
+
+    /// Fetches the pictures of a downloaded list that are about to be shown and aren't here. Each
+    /// is kept, so it comes only once.
+    pub fn want_pictures(&mut self, hashes: Vec<String>, cx: &mut Context<Self>) {
+        let Some(url) = source().filter(|_| self.pack.downloaded) else { return };
+        let (library, now) = (self.library.folder().to_path_buf(), Instant::now());
+        let missing: Vec<String> = hashes
+            .into_iter()
+            .filter(|hash| self.pictures_asked.get(hash).is_none_or(|at| now - *at > AGAIN))
+            .filter(|hash| Pack::picture_path(&library, hash).is_some_and(|path| !path.exists()))
+            .collect();
+        if missing.is_empty() {
+            return;
+        }
+        self.pictures_asked.extend(missing.iter().map(|hash| (hash.clone(), now)));
+        cx.spawn(async move |this, cx| {
+            // A few at a time, so that the first show while the rest are on their way.
+            for some in missing.chunks(6) {
+                let (url, library, some) = (url.clone(), library.clone(), some.to_vec());
+                let got = cx.background_spawn(async move { catalogr_sync::download_pictures(&url, &library, &some) }).await;
+                let shown = this.update(cx, |_, cx| {
+                    cx.global_mut::<Pictures>().look_again();
+                    cx.notify();
+                });
+                if let Err(error) = &got {
+                    eprintln!("Catalogr: a picture didn't come: {error:#}");
+                }
+                if got.is_err() || shown.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// Gives a drive its model's picture once it has been fetched, unless the drive's model or
+    /// picture has been changed by then.
+    pub fn picture_later(&mut self, id: &str, model: &Model, cx: &mut Context<Self>) {
+        let Some(url) = source().filter(|_| self.pack.downloaded) else {
+            return self.tell("The model's picture can't be used.", false, cx);
+        };
+        let Some(was) = self.drive(id).map(|drive| drive.picture.clone()) else { return };
+        let (id, model, library) = (id.to_string(), model.clone(), self.library.folder().to_path_buf());
+        let got = cx.background_spawn({
+            let hashes = vec![model.picture.clone()];
+            async move { catalogr_sync::download_pictures(&url, &library, &hashes) }
+        });
+        cx.spawn(async move |this, cx| {
+            let got = got.await;
+            _ = this.update(cx, |this, cx| {
+                if !this.drive(&id).is_some_and(|drive| drive.model == model.number && drive.picture == was) {
+                    return;
+                }
+                match got.and_then(|()| this.library.use_model_picture(&model)) {
+                    Ok(hash) => {
+                        cx.global_mut::<Pictures>().look_again();
+                        this.commit(vec![Change::drive(&id, "picture", hash)], cx);
+                    }
+                    Err(error) => this.tell(format!("The model's picture can't be fetched: {error:#}."), false, cx),
+                }
             });
         })
         .detach();
@@ -135,11 +200,12 @@ impl Catalogr {
     /// Sets a drive's model, with the model's picture in place of whatever it had.
     pub fn set_model(&mut self, id: &str, model: &Model, cx: &mut Context<Self>) {
         let mut changes = vec![Change::drive(id, "model", model.number.clone())];
-        match self.library.use_model_picture(model) {
-            Ok(hash) => changes.push(Change::drive(id, "picture", hash)),
-            Err(error) => self.tell(format!("The model's picture can't be used: {error:#}."), false, cx),
+        let picture = self.library.use_model_picture(model).ok();
+        let lacking = picture.is_none();
+        changes.extend(picture.map(|hash| Change::drive(id, "picture", hash)));
+        if self.commit(changes, cx) && lacking {
+            self.picture_later(id, model, cx);
         }
-        self.commit(changes, cx);
     }
 
     /// After a model number is typed in: its picture, if the drive has none.
@@ -233,6 +299,7 @@ impl Catalogr {
         found.retain(|model| pictures.insert(model.picture.clone()));
         let more = found.len().saturating_sub(SHOWN);
         found.truncate(SHOWN);
+        self.want_pictures(found.iter().map(|model| model.picture.clone()).collect(), cx);
         // With more than one maker to choose among, their names are offered above the pictures.
         let makers = self.pack.makers(kind, size);
         let makers = (makers.len() > 1 && (query.trim().is_empty() || Pack::is_maker(query))).then(|| {
