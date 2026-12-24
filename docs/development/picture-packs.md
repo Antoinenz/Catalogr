@@ -14,6 +14,8 @@ The pictures are copied into your library, cut to the product and no larger than
 
 The set the app downloads is a library's `models` folder on a web server: `models.json` and the pictures it names, as plain files. To publish one, add your pack to a library and copy that folder to the server.
 
+Any web server can do it. So can `catalogr-server`, which needs no pairing for this and only reads. The download from Releases has a `catalogr-pictures.service` for it, listening on port 8447 and expecting the folder at `/var/lib/catalogr-pictures/models`. Put HTTPS in front of it.
+
 A build asks the address in `CATALOGR_PICTURES_URL`, set when it is compiled or when it starts. Without one it asks nowhere, which is the case for a build of your own. Releases take it from the repository variable of the same name.
 
 ## What goes in the folder

@@ -1,0 +1,17 @@
+[Unit]
+Description=Catalogr picture downloads
+Documentation=https://github.com/Antoinenz/Catalogr/blob/main/docs/development/picture-packs.md
+After=network.target
+
+[Service]
+DynamicUser=yes
+# /var/lib/catalogr-pictures, which holds the pack in models/.
+StateDirectory=catalogr-pictures
+StateDirectoryMode=0755
+ExecStart=/usr/local/bin/catalogr-server pictures --data /var/lib/catalogr-pictures --listen 0.0.0.0:8447
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

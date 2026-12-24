@@ -154,7 +154,7 @@ jobs:
           target/release/catalogr-server --version
           dir=catalogr-server-linux-${{ matrix.arch }}
           mkdir "$dir"
-          cp target/release/catalogr-server LICENSE packaging/server/catalogr-server.service "$dir"/
+          cp target/release/catalogr-server LICENSE packaging/server/*.service "$dir"/
           tar czf "$dir.tar.gz" "$dir"
       - name: Debian package
         run: |

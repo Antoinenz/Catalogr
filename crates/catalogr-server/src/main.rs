@@ -1,13 +1,14 @@
 use std::{net::SocketAddr, path::PathBuf};
 
 use anyhow::{Context, Result, bail};
-use catalogr_server::{Accounts, CODE_MINUTES, Server, library_folder, router};
+use catalogr_server::{Accounts, CODE_MINUTES, Server, library_folder, pictures_router, router};
 
 const HELP: &str = "Keeps one copy of a Catalogr library that your computers sync with.
 
 Usage: catalogr-server [command] --data <folder>
 
   serve                Run the server (the default)
+  pictures             Offer the picture pack in <folder>/models to anyone, without sync
   pair                 Print a code for pairing a computer
   devices              List the paired computers
   remove <id>          Stop a computer from syncing
@@ -55,7 +56,11 @@ async fn main() -> Result<()> {
     let options = options(std::env::args().skip(1))?;
     let command: Vec<&str> = options.command.iter().map(String::as_str).collect();
     match command[..] {
-        [] | ["serve"] => serve(options).await?,
+        [] | ["serve"] => {
+            let server = Server::open(&options.data)?;
+            serve(options.listen, router(server)).await?
+        }
+        ["pictures"] => serve(options.listen, pictures_router(options.data)).await?,
         ["pair"] => {
             let code = Accounts::open(&options.data)?.new_code()?;
             println!("{code}\nType this into Catalogr within {CODE_MINUTES} minutes.");
@@ -76,9 +81,8 @@ async fn main() -> Result<()> {
     Ok(())
 }
 
-async fn serve(options: Options) -> Result<()> {
-    let server = Server::open(&options.data)?;
-    let listener = tokio::net::TcpListener::bind(options.listen).await.with_context(|| format!("can't listen on {}", options.listen))?;
+async fn serve(listen: SocketAddr, app: axum::Router) -> Result<()> {
+    let listener = tokio::net::TcpListener::bind(listen).await.with_context(|| format!("can't listen on {listen}"))?;
     println!("catalogr-server {} on {}", env!("CARGO_PKG_VERSION"), listener.local_addr()?);
     let stop = async {
         #[cfg(unix)]
@@ -91,7 +95,7 @@ async fn serve(options: Options) -> Result<()> {
         }
         _ = tokio::signal::ctrl_c().await;
     };
-    axum::serve(listener, router(server)).with_graceful_shutdown(stop).await.context("the server stopped")
+    axum::serve(listener, app).with_graceful_shutdown(stop).await.context("the server stopped")
 }
 
 /// Pictures never change once written, so they can be copied as they are.

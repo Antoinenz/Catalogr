@@ -2,7 +2,7 @@
 use std::{net::SocketAddr, path::Path};
 
 use catalogr_core::{Change, Drive, Entry, Kind, Library, Pack, Walked, add_drive, new_id};
-use catalogr_server::{Accounts, Server, library_folder, router};
+use catalogr_server::{Accounts, Server, library_folder, pictures_router, router};
 use catalogr_sync::{Server as Remote, download_pack, sync_all};
 use tempfile::{TempDir, tempdir};
 
@@ -185,17 +185,13 @@ fn models(library: &Path) -> Vec<(String, Vec<u8>)> {
 
 #[test]
 fn pictures_come_from_a_web_server() {
-    // A library's `models` folder, served as plain files.
+    // What is published is a copy of a library's `models` folder.
     let published = tempdir().unwrap();
     add_pack(published.path(), "FIRST-01", b"one");
-    let files = published.path().join("models");
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let listener = runtime.block_on(tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0)))).unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
-    let serve = axum::Router::new().route(
-        "/{name}",
-        axum::routing::get(move |axum::extract::Path(name): axum::extract::Path<String>| async move { std::fs::read(files.join(name)).unwrap() }),
-    );
+    let serve = pictures_router(published.path().to_path_buf());
     runtime.spawn(async move { axum::serve(listener, serve).await.unwrap() });
 
     let here = tempdir().unwrap();

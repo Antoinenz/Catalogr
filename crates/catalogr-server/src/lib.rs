@@ -17,7 +17,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{delete, get, post},
 };
-use catalogr_core::{Library, Logged, hash};
+use catalogr_core::{Library, Logged, Pack, hash};
 use catalogr_sync::{ANSWER_AT_ONCE, Code, Device, Hashes, PairRequest, PairResponse, SyncRequest, SyncResponse};
 
 pub use accounts::{Accounts, CODE_MINUTES};
@@ -88,6 +88,27 @@ pub fn router(server: Arc<Server>) -> Router {
         .route("/devices/{id}", delete(remove))
         .route("/codes", post(code))
         .with_state(server)
+}
+
+/// A picture pack for anybody to download, which is a separate thing from sync: no pairing, nothing
+/// but reading, and only the pack's own files. `folder` holds a copy of a library's `models` folder.
+pub fn pictures_router(folder: PathBuf) -> Router {
+    let index = folder.join("models").join("models.json");
+    Router::new()
+        .route("/health", get(|| async { concat!("catalogr-server ", env!("CARGO_PKG_VERSION"), " pictures") }))
+        .route("/models.json", get(move || file(Some(index.clone()), "application/json")))
+        .route("/{hash}", get(move |Part(name): Part<String>| file(Pack::picture_path(&folder, &name), "image/png")))
+}
+
+async fn file(path: Option<PathBuf>, kind: &'static str) -> Response {
+    let bytes = match path {
+        Some(path) => tokio::fs::read(path).await.ok(),
+        None => None,
+    };
+    match bytes {
+        Some(bytes) => ([(header::CONTENT_TYPE, kind)], bytes).into_response(),
+        None => (StatusCode::NOT_FOUND, "there is no such file").into_response(),
+    }
 }
 
 async fn pair(State(server): State<Arc<Server>>, Json(request): Json<PairRequest>) -> Answer<Json<PairResponse>> {
