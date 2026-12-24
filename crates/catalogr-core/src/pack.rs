@@ -1,17 +1,18 @@
 //! A picture pack: a folder of product pictures with a catalogue that says which model number each
-//! belongs to. The pictures are their maker's, so they are never part of the app. They are copied
-//! into the person's own library, and a drive gets its own copy of the one it uses.
+//! belongs to. The pictures are their maker's, so they are never part of the app. They are added to
+//! the person's own library, from a folder or from a web server, and a drive gets its own copy of
+//! the one it uses.
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     fs,
-    path::{Component, Path},
+    path::{Component, Path, PathBuf},
 };
 
 use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 
-use crate::{Kind, Library, Plugged, detect, parse_size, size_fits};
+use crate::{Clock, Kind, Library, Plugged, detect, is_hash, parse_size, size_fits};
 
 #[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 pub struct Model {
@@ -27,6 +28,12 @@ pub struct Model {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Pack {
+    /// When it was added from a folder, as text that sorts by time. Packs added before 0.5 have none.
+    #[serde(default)]
+    pub added: String,
+    /// It came from a web server, so a newer one from there may take its place.
+    #[serde(default)]
+    pub downloaded: bool,
     pub models: Vec<Model>,
 }
 
@@ -102,6 +109,35 @@ impl Pack {
     /// The pack that was added to a library, or an empty one.
     pub fn open(library: &Path) -> Pack {
         fs::read(library.join("models").join("models.json")).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default()
+    }
+
+    /// Where a library keeps one of the pack's pictures. Hashes come from other computers too, so
+    /// anything that isn't one has no path.
+    pub fn picture_path(library: &Path, hash: &str) -> Option<PathBuf> {
+        is_hash(hash).then(|| library.join("models").join(hash))
+    }
+
+    /// Makes this the library's pack. Its pictures go in first.
+    pub fn save(&self, library: &Path) -> Result<()> {
+        let into = library.join("models");
+        fs::create_dir_all(&into).with_context(|| format!("can't create {}", into.display()))?;
+        let index = into.join("models.json");
+        let unfinished = into.join("models.part");
+        fs::write(&unfinished, serde_json::to_vec(self)?)
+            .and_then(|()| fs::rename(&unfinished, &index))
+            .with_context(|| format!("can't save {}", index.display()))
+    }
+
+    /// Whether this pack, offered by a web server, should take the place of the library's. A pack
+    /// somebody added themselves stays.
+    pub fn replaces(&self, here: &Pack) -> bool {
+        !self.is_empty() && (here.is_empty() || here.downloaded && self.added > here.added)
+    }
+
+    /// The hashes of its pictures.
+    pub fn pictures(&self) -> Vec<String> {
+        let all: BTreeSet<&String> = self.models.iter().map(|m| &m.picture).collect();
+        all.into_iter().cloned().collect()
     }
 
     pub fn is_empty(&self) -> bool {
@@ -227,7 +263,7 @@ impl Library {
         let into = library.join("models");
         fs::create_dir_all(&into).with_context(|| format!("can't create {}", into.display()))?;
         let mut made: HashMap<String, String> = HashMap::new();
-        let mut pack = Pack::default();
+        let mut pack = Pack { added: Clock::default().now(), ..Default::default() };
         for (number, (_, name, kind, size, path)) in best {
             let picture = match made.get(&path) {
                 Some(hash) => hash.clone(),
@@ -246,11 +282,7 @@ impl Library {
             pack.models.push(Model { number, name, kind, size, picture });
         }
         let done = PackImport { models: pack.models.len(), pictures: made.len() };
-        let index = into.join("models.json");
-        let unfinished = into.join("models.part");
-        fs::write(&unfinished, serde_json::to_vec(&pack)?)
-            .and_then(|()| fs::rename(&unfinished, &index))
-            .with_context(|| format!("can't save {}", index.display()))?;
+        pack.save(library)?;
         Ok(done)
     }
 

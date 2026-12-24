@@ -355,9 +355,13 @@ impl Library {
 
     /// Hashes come from other devices too, so anything that isn't one has no path.
     pub fn picture_path(&self, hash: &str) -> Option<PathBuf> {
-        let is_hash = hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit());
-        is_hash.then(|| self.folder.join("pictures").join(hash))
+        is_hash(hash).then(|| self.folder.join("pictures").join(hash))
     }
+}
+
+/// Whether a text is what [`hash`] would give, and so safe as a file name.
+fn is_hash(text: &str) -> bool {
+    text.len() == 64 && text.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 /// The changes that add a drive. History that comes with it is added too.
