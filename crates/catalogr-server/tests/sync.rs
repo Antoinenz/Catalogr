@@ -1,9 +1,9 @@
 //! Two libraries and a server, over real HTTP.
 use std::{net::SocketAddr, path::Path};
 
-use catalogr_core::{Change, Drive, Entry, Kind, Library, Walked, add_drive, new_id};
+use catalogr_core::{Change, Drive, Entry, Kind, Library, Pack, Walked, add_drive, new_id};
 use catalogr_server::{Accounts, Server, library_folder, router};
-use catalogr_sync::{Server as Remote, sync_all};
+use catalogr_sync::{Server as Remote, download_pack, sync_all};
 use tempfile::{TempDir, tempdir};
 
 struct Running {
@@ -165,4 +165,53 @@ fn only_paired_computers_get_in() {
         let _ = Remote::pair(&server.url, "WRONGONE", "x");
     }
     assert!(Remote::pair(&server.url, &code, "late").is_err());
+}
+
+/// Adds a pack of one made-up picture to a library.
+fn add_pack(library: &Path, number: &str, picture: &[u8]) {
+    let folder = tempdir().unwrap();
+    let db = rusqlite::Connection::open(folder.path().join("catalog.sqlite")).unwrap();
+    db.execute_batch("CREATE TABLE images (model_number TEXT, product_name TEXT, section TEXT, capacity TEXT, view TEXT, local_path TEXT)").unwrap();
+    db.execute("INSERT INTO images VALUES (?1, 'A card', 'memory-cards/sd-cards', '64GB', 'front', 'card.png')", [number]).unwrap();
+    drop(db);
+    std::fs::write(folder.path().join("card.png"), picture).unwrap();
+    Library::add_pack(folder.path(), library, |bytes| Ok(bytes.to_vec())).unwrap();
+}
+
+fn models(library: &Path) -> Vec<(String, Vec<u8>)> {
+    let picture = |hash: &str| std::fs::read(Pack::picture_path(library, hash).unwrap()).unwrap();
+    Pack::open(library).models.iter().map(|m| (m.number.clone(), picture(&m.picture))).collect()
+}
+
+#[test]
+fn pictures_come_from_a_web_server() {
+    // A library's `models` folder, served as plain files.
+    let published = tempdir().unwrap();
+    add_pack(published.path(), "FIRST-01", b"one");
+    let files = published.path().join("models");
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let listener = runtime.block_on(tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0)))).unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let serve = axum::Router::new().route(
+        "/{name}",
+        axum::routing::get(move |axum::extract::Path(name): axum::extract::Path<String>| async move { std::fs::read(files.join(name)).unwrap() }),
+    );
+    runtime.spawn(async move { axum::serve(listener, serve).await.unwrap() });
+
+    let here = tempdir().unwrap();
+    assert!(download_pack(&url, here.path()).unwrap());
+    assert_eq!(models(here.path()), [("FIRST-01".into(), b"one".to_vec())]);
+    assert!(!download_pack(&url, here.path()).unwrap(), "nothing newer");
+
+    std::thread::sleep(std::time::Duration::from_millis(2));
+    add_pack(published.path(), "SECOND-01", b"two");
+    assert!(download_pack(&url, here.path()).unwrap());
+    assert_eq!(models(here.path()), [("SECOND-01".into(), b"two".to_vec())]);
+
+    // A pack somebody added themselves stays.
+    add_pack(here.path(), "OWN-01", b"mine");
+    std::thread::sleep(std::time::Duration::from_millis(2));
+    add_pack(published.path(), "THIRD-01", b"three");
+    assert!(!download_pack(&url, here.path()).unwrap());
+    assert_eq!(models(here.path()), [("OWN-01".into(), b"mine".to_vec())]);
 }

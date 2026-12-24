@@ -3,7 +3,7 @@
 use std::{io::Read, path::Path, process::Command, time::Duration};
 
 use anyhow::{Context, Result, bail, ensure};
-use catalogr_core::Library;
+use catalogr_core::{Library, Pack};
 use serde::{Serialize, de::DeserializeOwned};
 
 use crate::{Code, Device, Hashes, PairRequest, PairResponse, SEND_AT_ONCE, SyncRequest, SyncResponse};
@@ -162,6 +162,42 @@ impl Server {
         }
         Ok(came)
     }
+}
+
+/// Fetches the picture pack a web server offers, if the library should have it. The server is a
+/// plain folder of files: `models.json` and the pictures it names, which is what a library's
+/// `models` folder holds. `library` is the library's folder. Says whether a pack came.
+pub fn download_pack(url: &str, library: &Path) -> Result<bool> {
+    let url = address(url)?;
+    // One connection for the lot, since a pack is hundreds of pictures.
+    let agent = agent();
+    let get = |name: &str| checked(agent.get(format!("{url}/{name}")).call());
+    let mut there: Pack = read(get("models.json")?)?;
+    // Far more than the makers sell.
+    ensure!(there.models.len() <= 20_000, "that isn't a picture pack");
+    there.downloaded = true;
+    if !there.replaces(&Pack::open(library)) {
+        return Ok(false);
+    }
+    std::fs::create_dir_all(library.join("models")).context("can't make the folder for the pictures")?;
+    for hash in there.pictures() {
+        let path = Pack::picture_path(library, &hash).context("the picture pack is damaged")?;
+        // Those already here stay, so a download that stopped carries on.
+        if path.exists() {
+            continue;
+        }
+        let mut bytes = vec![];
+        get(&hash)?.into_reader().take(LARGEST_FILE).read_to_end(&mut bytes).context("a picture stopped half way")?;
+        ensure!(catalogr_core::hash(&bytes) == hash, "a picture is damaged");
+        let unfinished = path.with_extension("part");
+        std::fs::write(&unfinished, &bytes).and_then(|()| std::fs::rename(&unfinished, &path)).context("can't save a picture")?;
+    }
+    // A pack may have been added here while this one was coming.
+    if !there.replaces(&Pack::open(library)) {
+        return Ok(false);
+    }
+    there.save(library)?;
+    Ok(true)
 }
 
 /// Stops syncing, without a word to the server.
