@@ -240,6 +240,7 @@ fn open(library: Result<(catalogr_core::Contents, Library)>) {
                 app.watch_for_updates(cx);
                 app.watch_for_drives(window, cx);
                 app.start_syncing(cx);
+                app.start_getting_pictures(cx);
                 app
             }),
             Err(error) => show(options, cx, move |_, _| Stuck(format!("{error:#}."))),

@@ -1,5 +1,5 @@
-//! Models: adding a picture pack, and choosing which model a drive is from its pictures.
-use std::path::PathBuf;
+//! Models: getting and adding picture packs, and choosing which model a drive is from its pictures.
+use std::{path::PathBuf, time::Duration};
 
 use catalogr_core::{Change, Kind, Library, Model, Pack, size_text};
 use gpui_kit::base::Button;
@@ -9,7 +9,7 @@ use gpui_kit::{AnyElement, Context, Entity, Focusable, ObjectFit, PathPromptOpti
 
 use crate::app::{Cancel, Catalogr};
 use crate::parts::{button, column, heading, link, named, row, said, texture_height};
-use crate::pictures::{self, picture};
+use crate::pictures::{self, Pictures, picture};
 use crate::theme::Theme;
 
 /// Enough to look through. Typing narrows it down.
@@ -19,6 +19,16 @@ pub struct Picking {
     drive: String,
     pub search: Entity<InputState>,
     _events: Subscription,
+}
+
+/// How often to ask whether there are newer pictures.
+const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
+
+/// The web server pictures come from. Releases are built with one. Other builds ask nowhere,
+/// unless the variable says where when they start.
+fn source() -> Option<String> {
+    let set = std::env::var("CATALOGR_PICTURES_URL").ok().or(option_env!("CATALOGR_PICTURES_URL").map(Into::into));
+    set.filter(|url| !url.trim().is_empty())
 }
 
 /// A name without what every product of its sort is called, which would not fit under a picture.
@@ -48,6 +58,47 @@ fn short_name(name: &str) -> String {
 }
 
 impl Catalogr {
+    /// Gets the pictures, and newer ones as they come, for as long as the window is open.
+    pub fn start_getting_pictures(&mut self, cx: &mut Context<Self>) {
+        let Some(url) = source() else { return };
+        cx.spawn(async move |this, cx| {
+            while this.update(cx, |this, cx| this.get_pictures(url.clone(), cx)).is_ok() {
+                cx.background_executor().timer(EVERY).await;
+            }
+        })
+        .detach();
+    }
+
+    fn get_pictures(&mut self, url: String, cx: &mut Context<Self>) {
+        // Somebody's own pack is left alone, so there is nothing to ask for.
+        if !self.pack.is_empty() && !self.pack.downloaded {
+            return;
+        }
+        if self.pack.is_empty() {
+            self.tell("Downloading pictures of drives.", false, cx);
+        }
+        let library = self.library.folder().to_path_buf();
+        let got = cx.background_spawn({
+            let library = library.clone();
+            async move { catalogr_sync::download_pack(&url, &library) }
+        });
+        cx.spawn(async move |this, cx| {
+            let got = got.await;
+            _ = this.update(cx, |this, cx| match got {
+                Ok(true) => {
+                    this.pack = Pack::open(&library);
+                    cx.global_mut::<Pictures>().look_again();
+                    this.tell(format!("Got pictures for {} models.", this.pack.models.len()), false, cx);
+                }
+                Ok(false) => {}
+                // It tries again later. There is only something to say if there are none at all.
+                Err(error) if this.pack.is_empty() => this.tell(format!("No pictures yet: {error:#}."), false, cx),
+                Err(error) => eprintln!("Catalogr: no newer pictures: {error:#}"),
+            });
+        })
+        .detach();
+    }
+
     pub fn choose_pack(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let options = PathPromptOptions { files: false, directories: true, multiple: false, prompt: Some("Add pictures".into()) };
         let chosen = cx.prompt_for_paths(options);

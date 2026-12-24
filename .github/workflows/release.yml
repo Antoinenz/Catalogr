@@ -11,6 +11,8 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # Where the app gets pictures of drives from. A repository variable, so a fork asks nobody.
+  CATALOGR_PICTURES_URL: ${{ vars.CATALOGR_PICTURES_URL }}
 
 jobs:
   version:
