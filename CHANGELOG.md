@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1
+
+- Only the list of models is downloaded up front, not every picture. Each picture comes the first time it is shown or given to a drive, and is kept.
+
 ## 0.5.0
 
 - Pictures of drives are there without doing anything: they download the first time the app opens. A picture pack you add yourself is used instead.
