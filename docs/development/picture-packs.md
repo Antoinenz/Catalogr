@@ -1,6 +1,6 @@
 # Picture packs
 
-Product pictures belong to their makers, so none are in this repository or in the installers. The released app downloads a set the first time it opens, and checks now and then for a newer one. If you make some of these products and want yours left out, open an issue.
+Product pictures belong to their makers, so none are in this repository or in the installers. The released app downloads a list of models and their pictures' names when it opens, then each picture the first time it is shown or given to a drive, and keeps it. If you make some of these products and want yours left out, open an issue.
 
 You can use your own instead. A picture pack is a folder of pictures that you have put together. Add one with Library, then Add a picture pack, or from a terminal with the app closed:
 
