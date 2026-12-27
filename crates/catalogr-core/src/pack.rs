@@ -52,7 +52,7 @@ fn rank(view: &str) -> usize {
 
 /// The makers whose drives can be told apart: the words that name one, and its USB vendor IDs.
 /// The first is also who a product belongs to when its name says nobody.
-const MAKERS: [(&str, &[&str], &[u16]); 9] = [
+const MAKERS: [(&str, &[&str], &[u16]); 10] = [
     ("SanDisk", &["sandisk", "wd", "western"], &[0x0781, 0x1058]),
     ("Samsung", &["samsung"], &[0x04e8]),
     ("Lexar", &["lexar"], &[0x21c4, 0x05dc]),
@@ -62,6 +62,7 @@ const MAKERS: [(&str, &[&str], &[u16]); 9] = [
     ("Seagate", &["seagate"], &[0x0bc2]),
     ("LaCie", &["lacie"], &[0x059f]),
     ("Toshiba", &["toshiba"], &[0x0480]),
+    ("Apacer", &["apacer"], &[]),
 ];
 
 impl Model {

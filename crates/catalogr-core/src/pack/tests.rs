@@ -102,3 +102,9 @@ fn choosing_by_hand_starts_with_the_drives_type_and_size() {
     assert_eq!(pack.makers(Kind::Ssd, parse_size("1 TB")), ["Samsung"]);
     assert_eq!(pack.makers(Kind::Stick, None), ["SanDisk", "Lexar"]);
 }
+
+#[test]
+fn a_maker_known_only_by_name_is_its_own() {
+    let card = Model { name: "Apacer microSDHC UHS-I Card".into(), ..Default::default() };
+    assert_eq!(card.maker(), "Apacer");
+}
