@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.2
+
+- Apacer drives and cards are listed under Apacer when choosing a model, not under SanDisk.
+
 ## 0.5.1
 
 - Only the list of models is downloaded up front, not every picture. Each picture comes the first time it is shown or given to a drive, and is kept.
